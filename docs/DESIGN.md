@@ -63,10 +63,10 @@ Use this to find code without searching.
 | Mini-player mode (whole window) | `components/MiniWindow.vue`, `stores/ui.js`, Electron `attic:set-mini` |
 | Mobile mini/full player | `components/MiniPlayer.vue`, `components/FullPlayer.vue` |
 | Home | `views/Home.vue` |
-| Artists grid / artist detail / album detail (inside Artists) | `views/Artists.vue`, `components/ArtistCard.vue` |
-| Albums grid / album detail | `views/Albums.vue` |
+| Artists grid / artist detail | `views/Artists.vue`, `components/ArtistCard.vue` |
+| Albums grid / album detail (the only album page) | `views/Albums.vue` |
 | Genre/year filters | `stores/filters.js`, `components/LibraryFilters.vue`, `views/Artists.vue`, `views/Albums.vue`, `App.vue` (scope) |
-| Album/track tag editing | `views/Albums.vue`, `views/Artists.vue` (duplicated code), `api/tags.js`, `api/genres.js`, sidecar `/album-tags`, `/track-tags` |
+| Album/track tag editing | `views/Albums.vue`, `api/tags.js`, `api/genres.js`, sidecar `/album-tags`, `/track-tags` |
 | Album covers & artist avatars (display) | `api/covers.js` (`albumCover`, `onAlbumCoverError`, `trackCover`), sidecar `/album`, `/avatar` |
 | Cover/avatar search + upload | `composables/useCoverSearch.js`, `api/covers.js` (`searchAlbumCovers`, `searchArtistImages`, `sidecarAlbumCover`), sidecar `/upload`, `/upload-avatar`, nginx `/deezer-api/` |
 | Playlists | `views/Playlists.vue`, `stores/playlist.js`, `components/TrackItem.vue` (+ menu), `components/Player.vue` (save queue) |
@@ -124,7 +124,7 @@ Use this to find code without searching.
 | `attic_ui_minimal` | ui store | `'1'` = mini-player mode (ignored on launch inside Electron) |
 | `attic_ui_theme` | ui store | `dark` / `light`; absent = follow system |
 | `attic_player_minimized` | `Player.vue` | `'1'` = compact footer strip |
-| `attic_tags_<albumId>` | `saveTagEdits` in Albums.vue / Artists.vue | JSON overrides: `title`, `artist`, `albumArtist`, `year`, `genre`, `_diskArtist`, `_diskAlbum` |
+| `attic_tags_<albumId>` | `saveTagEdits` in Albums.vue | JSON overrides: `title`, `artist`, `albumArtist`, `year`, `genre`, `_diskArtist`, `_diskAlbum` |
 | `attic_genre_<albumId>` | **nothing writes it any more** | legacy genre override, still read as a fallback by `displayGenre` |
 | `attic_lyrics_<trackId>` | `api/lyrics.js` | manual lyrics text |
 | `attic_cfg` | nothing | legacy plaintext creds — deleted on every boot |
@@ -188,24 +188,23 @@ On mount, in parallel: `getArtists()`, `getNewestAlbums(100)`, `getRandomAlbums(
 - **Mobile** (`md:hidden`): Recently Added Artists, Recently Added Albums, Discover Albums — 4 each, `Show all ›` links. Top bar: favicon + "attic music" + dark toggle.
 
 ### 6.2 Artists (`views/Artists.vue`)
-Internal `view` state machine: `grid` → `artist` → `album`. Only `artist-detail` is a route; **album detail inside Artists is not routed** (no URL, the back button leaves Artists).
+Internal `view` state: `grid` / `artist`, driven by the routes `artists` / `artist-detail`. **There is no album page here**: clicking an album pushes `album-detail` (Albums.vue) with the artist `{id, name, letter}` in the history state, which Albums.vue uses for its breadcrumb. The breadcrumb letter pushes `artists` with `{letter}` in the history state, which expands that group.
 - Mount: `filters.setScope('artists')`; `loadArtists()` + `getNewestAlbums(100)` in parallel; **then** `getArtistGenreMap()` (after the grid loads, so its paging doesn't compete). Recent artists = first 20 distinct from newest albums; `addedOrder` for mobile sort.
 - **Desktop grid**: letter bar (`# a…z`, toggles + scrolls a collapsed letter group), Recently Added + Discover Artists rows (wrap, `max-height:124px` until "Show more" when >10), then expanded letter groups of `ArtistCard`s.
 - **Mobile grid**: mounted only when `isMobile` (`matchMedia('(max-width: 767px)')`) — **do not convert to CSS-hidden**, it made desktop fetch ~4,600 avatars. Search box, native genre/year `<select>`s (lists = `filters.opts`), sort chips A–Z / Added (rank from newest-100) / Discover (random keys re-rolled by a `watch`, not in the computed). Avatars `loading="lazy"`.
 - **Filters**: `distinctGenres/Years` from `artistGenreMap`; published to the filters store once non-empty. An artist matches when any of its albums has the genre/year.
 - **Artist detail**: avatar button (opens avatar search), album grid split by `artistId`: **main albums** (album's `artistId` = this artist; fallback compares names) vs **"also appears on…"** (everything else). Both sorted by year then name. Cards show year · tracks · genre and the rating.
-- **Album detail**: same machinery as Albums.vue (§6.3) — duplicated code.
 
 ### 6.3 Albums (`views/Albums.vue`)
-- Mount: `filters.setScope('albums')`, `loadRecent()` (newest 20 + random 20, desktop carousels), `loadAlbums()`; if the route has `:id`, open it (from the loaded page or by id).
+- Mount: `filters.setScope('albums')`, `loadRecent()` (newest 20 + random 20, desktop carousels), `loadAlbums()`; if the route has `:id`, `openAlbumById` runs first, without waiting for the list.
 - Paging: `getAlbumPage(100, offset, sort)`; IntersectionObserver on a sentinel; `fillUntilOffscreen()` keeps paging while the sentinel is visible. `random` loads one page then sets `allLoaded` (ponytail).
 - Mobile sort chips ids **are** `getAlbumList2` types (`alphabeticalByName` / `newest` / `random`); changing sort publishes empty filter lists and re-pages.
 - **Filters**: options and matching come from `album.genre` / `album.year` of the **paged-in albums only**. A filter matching nothing loaded yet keeps paging. Mobile has its own `<select>`s; desktop uses the sidebar.
 - Desktop-only: Recently Added carousel (‹ › buttons) and a one-row Discover grid.
 - Grid: `grid-cols-4` mobile, `auto-fill minmax(100px,1fr)` desktop. Artist name click → `openArtistByName` (scans `getArtists()` for an exact name, else `/artists`).
-- **Album detail**: title only in the header (with Edit / Location buttons); below it the cover with fallback (§7.1) and, beside it, one `text-sm` column: artist (link), year, genre, `AlbumRating full`. Under the cover a pill row: Play / + Queue / Download / fix metadata. Then the "On-disk location" box (`albumPath`), `TrackItem` rows (editable, selectable).
+- **Album detail** (however the album was reached): breadcrumb `Artists › letter › artist` when opened from an artist (history state), else `Albums`; title only in the header (with Edit / Location buttons); below it the cover with fallback (§7.1) and, beside it, one `text-sm` column: artist (link), year, genre, `AlbumRating full`. Under the cover a pill row: Play / + Queue / Download / fix metadata. Then the "On-disk location" box (`albumPath`), `TrackItem` rows (editable, selectable).
 
-### 6.4 Shared album-detail mechanics (Albums.vue **and** Artists.vue)
+### 6.4 Album-detail mechanics (Albums.vue)
 - `albumPath` = first track's gonic `path` minus filename (e.g. `h/the_high_llamas/2003-beet_maize__corn`). Sent as `dir` on every album-level sidecar call.
 - `albumDiskIdentity()` = `_diskArtist`/`_diskAlbum` from `attic_tags_<id>` if saved, else `albumArtist || artist` and `name`. Sent as `artist`/`album`; the sidecar only uses it when `dir` is empty.
 - `display{Title,Artist,Year,Genre}` = localStorage override → (genre only: legacy `attic_genre_<id>`) → server value. `tagsVersion` bump forces recompute.
@@ -256,14 +255,14 @@ Grid `28px 1fr [1fr md] 44px 56px`. # column = checkbox when `selectable` (hover
   - Albums → the albums paged in so far.
 - **Freshness after a tag edit** (the 2026-11-26 bug):
   - Albums.vue `saveTagEdits` now also writes the new genre onto the album object in the loaded `albums` list, so the dropdown and filter update immediately. Only `genre` is patched — title/year/artist edits are not reflected in the grid or filters until reload.
-  - Artists.vue: no such patch; the artist filter uses the session-cached genre map and does **not** see edits until a page reload, and then only after a gonic rescan.
+  - Artists.vue: the artist filter uses the session-cached genre map and does **not** see edits until a page reload, and then only after a gonic rescan.
   - After any reload, all genres come from gonic again, so they are correct only once a gonic scan has run (none is triggered by saving tags).
 
 ---
 
 ## 9. Tag editing
 
-Flow (both album views, `saveTagEdits`):
+Flow (Albums.vue, `saveTagEdits`):
 1. Modal fields: Title, Artist, Album Artist, Year (4 digits), Genre (free text input with a filtered dropdown of the 40 names in `api/genres.js`; `@mousedown.prevent` keeps focus). Free text is **not** rejected — the list is a suggestion.
 2. `saveAlbumTags(diskArtist, diskAlbum, albumPath, {title, artist, albumArtist, year, genre})` → `POST /artist-images/album-tags` (multipart). Sidecar maps to `TALB`, `TPE1`, `TPE2`, `TCON`, `TDRC`+`TYER` and writes **every .mp3 in the folder in a background goroutine** (~3.5 s/track over NFS), answering **202 immediately**. Write failures only reach the sidecar log.
 3. On 2xx: write `attic_tags_<id>` (fields that differ from the server value; genre always when non-empty; `_diskArtist`/`_diskAlbum` recorded), bump `tagsVersion`, close.
@@ -289,7 +288,7 @@ Track edits: `saveTrackTags(diskArtist, diskAlbum, albumPath, <file basename>, {
 - Algorithm: Discogs search by master (most-owned hit; avoids same-titled singles) → top 5 most-collected versions → each release's rating → vote-weighted mean (2 dp). No master → single most-owned release. ~7 calls per album, Discogs limit 60/min.
 - Key: `ratingKey(artist, album)` — NFKD, strip marks, lowercase, drop non-alphanumerics, `artist|album`. **Defined twice — `chat-server/index.js` and `src/api/chat.js` — keep identical.**
 - Frontend: `ratings` store loads the map once; `AlbumRating.vue` shows ` · ★ 4.3` on cards (`bare` drops the dot) and, with `full`, the detail rating line. Keyed by `albumArtist || artist` + `name`.
-- **"fix metadata" button** (`<AlbumRating fix :save-genre>` — Albums.vue album detail only, in the Play / Queue / Download row; Artists.vue renders only `full`, so no button there). `full` carries no font of its own; the parent sets it. One press: (1) `fetchRating(force)` → `ratings.load(true)`; in parallel (2) sidecar `startEnrich(fields=year, overwriteYear, apply)` polled via `getJob` until done — earliest **MusicBrainz** year to TDRC, name lookup only (§12.2); then (3) `fetchStyle` (chat-server `GET /style`, Discogs style or genre) → Albums.vue `saveFetchedGenre` → `/album-tags` genre + `attic_tags_<id>` override + patches the loaded album. Genre waits for the year job because both rewrite the same mp3s. The new year shows only after a gonic rescan (no local override for it).
+- **"fix metadata" button** (`<AlbumRating fix :save-genre>` — Albums.vue album detail, in the Play / Queue / Download row). `full` carries no font of its own; the parent sets it. One press: (1) `fetchRating(force)` → `ratings.load(true)`; in parallel (2) sidecar `startEnrich(fields=year, overwriteYear, apply)` polled via `getJob` until done — earliest **MusicBrainz** year to TDRC, name lookup only (§12.2); then (3) `fetchStyle` (chat-server `GET /style`, Discogs style or genre) → Albums.vue `saveFetchedGenre` → `/album-tags` genre + `attic_tags_<id>` override + patches the loaded album. Genre waits for the year job because both rewrite the same mp3s. The new year shows only after a gonic rescan (no local override for it).
 - Tools page "Discogs rating" fetches sequentially for the selection, stops at the first error, then `ratings.load(true)`.
 - Needs `DISCOGS_TOKEN` (optional secret key); without it stored ratings are still served and the LLM tool is not offered.
 
@@ -388,7 +387,6 @@ Loads `ATTIC_URL` (default the live site), single instance, external links → d
 
 ## 15. Known gaps and quirks (observed, not fixed)
 
-- Album detail inside **Artists** is not a route.
 - Artists genre filter never reflects tag edits within a session (§8).
 - Tag saves never trigger a gonic scan; cover uploads do (after 6 s).
 - `/album-tags` write failures are invisible to the UI (background goroutine, log only).
@@ -397,7 +395,6 @@ Loads `ATTIC_URL` (default the live site), single instance, external links → d
 - Mobile has no way to reach `/stats`.
 - `TrackItem`'s + menu refetches playlists on every open.
 - Dead code: `components/FolderNode.vue` (never mounted), `getIndexes`, `getDirectory`, `download`, `getArtistCoverMap`, `getArtistInfo`, gonic `scrobble` in `api/subsonic.js`; `public/icons.svg`; the `id` param of `sidecarAlbumCover`; legacy `attic_genre_<id>` read path.
-- Albums.vue and Artists.vue duplicate the whole album-detail / tag-edit / cover-search block — a fix in one must be mirrored in the other.
 
 ## 16. Drift in README.md / ARCHITECTURE.md (as of this writing)
 

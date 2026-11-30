@@ -181,7 +181,14 @@
     <template v-else>
       <div class="px-6 py-6 border-b border-stone-200 bg-white flex-shrink-0">
         <div class="flex items-center gap-1.5 text-xs text-stone-600 mb-1">
-          <span class="cursor-pointer hover:text-amber-700 transition-colors" @click="closeAlbum">Albums</span>
+          <template v-if="fromArtist">
+            <span class="cursor-pointer hover:text-amber-700 transition-colors" @click="router.push({ name: 'artists' })">Artists</span>
+            <span class="opacity-40">›</span>
+            <span class="cursor-pointer hover:text-amber-700 transition-colors" @click="router.push({ name: 'artists', state: { letter: fromArtist.letter } })">{{ fromArtist.letter }}</span>
+            <span class="opacity-40">›</span>
+            <span class="cursor-pointer hover:text-amber-700 transition-colors" @click="router.push({ name: 'artist-detail', params: { id: fromArtist.id } })">{{ fromArtist.name }}</span>
+          </template>
+          <span v-else class="cursor-pointer hover:text-amber-700 transition-colors" @click="closeAlbum">Albums</span>
           <span class="opacity-40">›</span>
           <span class="truncate">{{ displayTitle }}</span>
         </div>
@@ -422,6 +429,8 @@ const SORTS = [
 const sort = ref('alphabeticalByName')
 const currentAlbum = ref(null)
 const albumTracks  = ref([])
+// Set by Artists.vue when it opens an album; drives the breadcrumb.
+const fromArtist = computed(() => route.params.id ? window.history.state?.artist : null)
 
 const selectedIds = ref([])
 watch(albumTracks, () => { selectedIds.value = [] })
@@ -803,13 +812,10 @@ function closeAlbum() {
 onMounted(async () => {
   // The sidebar's filters apply to this page (App.vue sets the scope too).
   filters.setScope('albums')
+  // Open a linked album first; don't make it wait for the list.
+  if (route.params.id) openAlbumById(route.params.id)
   loadRecent()
   await loadAlbums()
-  if (route.params.id) {
-    const album = albums.value.find(a => a.id === route.params.id)
-    if (album) openAlbum(album)
-    else openAlbumById(route.params.id)
-  }
 })
 
 onUnmounted(() => {
