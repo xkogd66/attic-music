@@ -3,9 +3,14 @@
     <div class="px-4 py-3 border-b border-stone-200 bg-white flex-shrink-0 md:hidden flex items-center gap-2">
       <img src="/favicon.svg" alt="" class="w-6 h-6" />
       <span class="font-serif text-lg font-semibold">attic music</span>
+      <!-- Who is logged in (gonic username); admin gets a suffix. -->
+      <span
+        class="ml-auto text-xs text-stone-600 truncate max-w-[9rem]"
+        :title="config.isAdmin ? `${config.username} (admin)` : config.username"
+      >{{ config.username }}<span v-if="config.isAdmin" class="text-stone-600/70"> · admin</span></span>
       <button
         type="button"
-        class="ml-auto p-1 text-stone-600 hover:text-amber-700 transition-colors"
+        class="p-1 text-stone-600 hover:text-amber-700 transition-colors"
         :title="ui.dark ? 'Light mode' : 'Dark mode'"
         @click="ui.toggleDark()"
       >
@@ -159,9 +164,11 @@ import { getArtists, getNewestAlbums, getRandomAlbums } from '../api/subsonic'
 import { albumCover, onAlbumCoverError } from '../api/covers'
 import AlbumRating from '../components/AlbumRating.vue'
 import { useUiStore } from '../stores/ui'
+import { useConfigStore } from '../stores/config'
 import { Sun, Moon } from 'lucide-vue-next'
 
-const ui = useUiStore()
+const ui     = useUiStore()
+const config = useConfigStore()
 
 const router = useRouter()
 

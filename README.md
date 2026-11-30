@@ -211,7 +211,9 @@ src/
 - Top to bottom: title (server URL is its tooltip) + collapse button → search
   field with **"✨ Ask"** inside it (opens `AskAiModal`) → Library nav →
   `LibraryFilters` (Artists/Albums routes only) → Recent plays → footer
-  (Sign out · dark-mode toggle · rescan · mini player)
+  (Sign out · current user · dark-mode toggle · rescan · mini player)
+- The footer shows **who is logged in** (`config.username`, the gonic account),
+  with a `· admin` suffix for admins; mobile shows the same in the Home top bar
 - Layout rules: every section is `px-4` with `px-2` inside, so all text sits on
   one 24px left edge; sections are separated by spacing, **no divider lines**;
   every section heading uses the same `text-xs font-medium uppercase

@@ -94,6 +94,7 @@ Use this to find code without searching.
 6. `router.beforeEach`: anything but `login` redirects to `login` while `!loggedIn`; `/tools` redirects to `/home` unless `isAdmin`.
 6a. **Users and admin**: accounts live in gonic (created/deleted and admin-flagged on gonic's admin page). Non-admins get no Tools nav/route, no rescan button, no tag Edit / track edit, no cover or avatar change, no "fix metadata". That is only UI; enforcement is server-side: calls that need a user send `authHeaders()` (`X-Auth-User`, `X-Auth-Pass: enc:<hex>`, from `api/subsonic.js`), and the sidecar (every non-GET) and chat-server (`POST /ratings`) refuse non-admins after checking those with gonic `getUser` (valid answers cached 5 min).
 7. `App.vue` renders the library layout only when `loggedIn`; logged out, the `<RouterView>` (Login) is the whole tree.
+7a. **Current user on screen**: `config.username` (the gonic account that logged in) is shown as static text — desktop `SideBar.vue` footer next to the sign-out button, mobile Home top bar (`Home.vue`). Admins get a `· admin` suffix; the full `username (admin)` is the tooltip. Display only, no menu.
 8. **Electron**: `window.attic` exists → Login shows "Remember on this Mac" (default on) and saves via `attic.saveCredentials`; `autoLogin()` reads `attic.getCredentials()`, pings, logs in, replaces `/login` with `/home`. `config.logout()` calls `attic.clearCredentials()`.
 
 ### 3.2 Subsonic client (`api/subsonic.js`)
@@ -137,7 +138,7 @@ Use this to find code without searching.
 
 ### 4.2 Desktop (`md` ≥ 768px)
 - `App.vue`: `SideBar` + `<main><RouterView/></main>`, then `<Player/>`. In mini-player mode (`ui.minimal`) neither layout wrapper renders; only `Player` → `MiniWindow`.
-- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): title "attic player" (server URL tooltip) + collapse button → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (sign out · dark toggle · rescan · mini-player). Collapsed strip shows nav icons only.
+- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): title "attic player" (server URL tooltip) + collapse button → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (sign out · current user · dark toggle · rescan · mini-player). Collapsed strip shows nav icons only.
 - Sidebar search: 300 ms debounce → `search()`; dropdown of artists/albums/tracks; track click plays that single song; outside click closes.
 - Layout rules (enforced by convention): sections `px-4` with `px-2` inside (one 24 px text edge), no divider lines, headings `text-xs font-medium uppercase tracking-widest text-stone-600`.
 

@@ -142,16 +142,23 @@
     <!-- SCROBBLES -->
     <RecentPlays />
 
-    <!-- FOOTER: sign out · rescan · mini player -->
+    <!-- FOOTER: current user · sign out · rescan · mini player -->
     <div class="flex-shrink-0 flex items-center px-6 py-4 justify-between">
-      <button
-        type="button"
-        class="text-stone-600 hover:text-amber-700 transition-colors"
-        title="Sign out"
-        @click="logout"
-      >
-        <LogOut :size="15" />
-      </button>
+      <div class="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          class="text-stone-600 hover:text-amber-700 transition-colors flex-shrink-0"
+          title="Sign out"
+          @click="logout"
+        >
+          <LogOut :size="15" />
+        </button>
+        <!-- Who is logged in (gonic username); admin gets a suffix. -->
+        <span
+          class="text-xs text-stone-600 truncate"
+          :title="config.isAdmin ? `${config.username} (admin)` : config.username"
+        >{{ config.username }}<span v-if="config.isAdmin" class="text-stone-600/70"> · admin</span></span>
+      </div>
 
       <div class="flex items-center gap-3">
         <button
