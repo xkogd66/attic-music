@@ -21,6 +21,16 @@ spec:
       labels:
         app: artist-images
     spec:
+      # Default is 300s before pods on a dead node are rescheduled.
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       initContainers:
         - name: nfs-check
           image: busybox:latest
