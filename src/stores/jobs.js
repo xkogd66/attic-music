@@ -17,7 +17,7 @@ export const useJobsStore = defineStore('jobs', () => {
   function launchJob(startFn, label) {
     startFn()
       .then(({ id }) => {
-        activeJobs.value.push({ id, label, status: 'running', message: 'queued…', progress: 0, total: 0 })
+        activeJobs.value.push({ id, label, status: 'running', message: 'queued…', progress: 0, total: 0, misses: 0 })
         ensurePolling()
       })
       .catch(e => {
@@ -36,7 +36,15 @@ export const useJobsStore = defineStore('jobs', () => {
     const states = await Promise.all(running.map(j => getJob(j.id).catch(() => null)))
     for (const job of activeJobs.value) {
       const st = states.find(s => s && s.id === job.id)
-      if (st) Object.assign(job, st)   // label is preserved — server state has none
+      if (st) {
+        job.misses = 0
+        Object.assign(job, st)   // label is preserved — server state has none
+      } else if (job.status === 'running' && ++job.misses >= 5) {
+        // The sidecar no longer knows this job (restarted, or aged out of its
+        // last-50 list) — don't show "running" forever.
+        job.status = 'error'
+        job.error  = 'lost track of this job (sidecar restarted or unreachable)'
+      }
     }
     const finished = activeJobs.value.filter(j => j.status !== 'running')
     if (finished.length) {
