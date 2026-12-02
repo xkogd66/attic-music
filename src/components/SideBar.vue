@@ -267,9 +267,13 @@ async function rescan() {
   }
 }
 
-function logout() {
+// Stop playback, navigate to /login FIRST, then drop the session. Flipping
+// loggedIn first made App.vue render the current route (e.g. Albums) logged out
+// while the push was still pending.
+async function logout() {
+  player.stop()
+  await router.push('/login')
   config.logout()
-  router.push('/login')
 }
 
 // ── SEARCH ────────────────────────────────────────────

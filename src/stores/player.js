@@ -135,6 +135,20 @@ export const usePlayerStore = defineStore('player', () => {
   function clearQueue()       { queue.value = []; currentIndex.value = -1 }
   function jumpToQueue(index) { playFromQueue(index) }
 
+  // Full stop (used on logout): halt audio, drop the stream, empty the queue.
+  function stop() {
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+    queue.value = []
+    currentIndex.value = -1
+    currentTrack.value = null
+    currentTime.value = 0
+    duration.value = 0
+    scrobbleSubmitted = true
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
+  }
+
   function setVolume(v) {
     const clamped = Math.min(1, Math.max(0, v))
     volume.value = clamped
@@ -178,7 +192,7 @@ export const usePlayerStore = defineStore('player', () => {
     queue, currentIndex, currentTrack, isPlaying,
     shuffle, repeat, currentTime, duration, progressPct, volume,
     playTrack, playFromQueue, togglePlay,
-    nextTrack, prevTrack, addToQueue, clearQueue, jumpToQueue,
+    nextTrack, prevTrack, addToQueue, clearQueue, jumpToQueue, stop,
     seek, fmt, setVolume, toggleMute,
   }
 })
