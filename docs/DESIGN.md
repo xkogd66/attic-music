@@ -325,7 +325,7 @@ Track edits: `saveTrackTags(diskArtist, diskAlbum, albumPath, <file basename>, {
 | `/album?artist=&album=[&dir=]` | GET | serve album `cover.jpg`, stat per request, `no-cache` |
 | `/avatar?name=` | GET | serve artist `cover.jpg` from `coverMap`, `max-age=86400` |
 | `/upload?artist=&album=[&dir=]` | POST multipart `cover` (≤10 MB) | `toJPEG` (JPEG/PNG/GIF untouched, anything else e.g. WebP re-encoded q90) → write `cover.jpg` → **202**, then background `embedCover` (APIC front cover into every mp3; fire-and-forget) |
-| `/upload-avatar?name=` | POST multipart `cover` | `squareJPEG` (centre crop, scale **down** to ≤150 px, q88) → artist `cover.jpg` → 200 |
+| `/upload-avatar?name=` | POST multipart `cover` | artist dir from `artistDirMap`, else a live on-disk scan (`findArtistDir`, for artists added since the last index build); `squareJPEG` (centre crop, scale **down** to ≤150 px, q88) → artist `cover.jpg` → 200 |
 | `/album-tags?artist=&album=[&dir=]` | POST multipart | TALB/TPE1/TPE2/TCON/TDRC+TYER to every mp3, **background**, 202 |
 | `/track-tags?artist=&album=[&dir=]` | POST multipart (`file` basename) | TIT2/TPE1/TRCK to one file, synchronous, 200 |
 | `/audit` (`scope=all|letter&letter=` or `artist&album`) | POST | job; report `{folder, trackCount, conflicts, junkTags, missing}`; library/letter mode returns only problem albums |

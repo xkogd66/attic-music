@@ -78,6 +78,34 @@ func normalize(s string) string {
 }
 
 
+// findArtistDir looks for <root>/<letter>/<artist>/ directly on disk (one
+// ReadDir per letter) for artists newer than the last index build.
+func findArtistDir(name string) (string, bool) {
+	want := normalize(name)
+	if want == "" {
+		return "", false
+	}
+	letters, err := os.ReadDir(musicRoot)
+	if err != nil {
+		return "", false
+	}
+	for _, l := range letters {
+		if !l.IsDir() {
+			continue
+		}
+		artists, err := os.ReadDir(filepath.Join(musicRoot, l.Name()))
+		if err != nil {
+			continue
+		}
+		for _, a := range artists {
+			if a.IsDir() && normalize(a.Name()) == want {
+				return filepath.Join(musicRoot, l.Name(), a.Name()), true
+			}
+		}
+	}
+	return "", false
+}
+
 func buildMap(root string, withTags bool) {
 	freshArtist     := map[string]string{}
 	freshAlbum      := map[string]string{}
@@ -1431,6 +1459,11 @@ func main() {
 			return
 		}
 		dir, ok := artistDirMap[normalize(name)]
+		if !ok {
+			// The index is rebuilt only at startup / every 30 min / on /rescan, so an
+			// artist added since then is missing — look on disk before giving up.
+			dir, ok = findArtistDir(name)
+		}
 		if !ok {
 			http.Error(w, "artist directory not found", http.StatusNotFound)
 			return
