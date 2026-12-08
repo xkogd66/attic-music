@@ -68,6 +68,17 @@
           <Moon v-else :size="15" />
         </button>
 
+        <button
+          v-if="config.isAdmin"
+          type="button"
+          class="text-stone-600 hover:text-amber-700 transition-colors disabled:opacity-40"
+          :title="scanning ? 'Scanning…' : 'Rescan library'"
+          :disabled="scanning"
+          @click="rescan"
+        >
+          <RefreshCw :size="15" :class="{ 'animate-spin': scanning }" />
+        </button>
+
         <!-- MINI-PLAYER MODE TOGGLE -->
         <button
           class="text-stone-600 hover:text-amber-700 transition-colors"
@@ -79,7 +90,29 @@
       </div>
     </div>
 
-    <!-- SEARCH (✨ inside the field opens Ask AI) -->
+    <!-- NAV -->
+    <nav class="flex-shrink-0 px-4 pb-4">
+      <div class="px-2 pb-1.5 text-xs font-medium uppercase tracking-widest text-stone-600">Library</div>
+      <RouterLink
+        v-for="item in navItems" :key="item.to"
+        :to="item.to"
+        class="nav-item"
+        :class="isActive(item.to) ? 'active' : ''"
+      >
+        <component :is="item.icon" :size="16" />
+        <span>{{ item.label }}</span>
+      </RouterLink>
+    </nav>
+
+    <!-- GENRE / YEAR FILTERS (desktop only — mobile has them in each view;
+         shown only on the Artists/Albums pages, which is what they filter) -->
+    <LibraryFilters v-if="showFilters" />
+
+    <!-- BOTTOM: scrobbles + search, pinned to the bottom of the sidebar -->
+    <div class="mt-auto">
+    <RecentPlays />
+
+    <!-- SEARCH (✨ inside the field opens Ask AI); results open upward -->
     <div
       class="px-4 pb-4 flex-shrink-0 relative"
       ref="searchContainer"
@@ -109,7 +142,7 @@
 
       <div
         v-if="results && (results.artists.length || results.albums.length || results.songs.length)"
-        class="absolute left-4 right-4 z-50 mt-1 bg-white border border-stone-200 rounded-lg shadow-lg max-h-80 overflow-y-auto"
+        class="absolute left-4 right-4 bottom-full z-50 mb-1 bg-white border border-stone-200 rounded-lg shadow-lg max-h-80 overflow-y-auto"
       >
         <template v-if="results.artists.length">
           <div class="px-3 py-1.5 text-xs text-stone-600 uppercase tracking-wider border-b border-stone-100">Artists</div>
@@ -154,45 +187,9 @@
 
       <div
         v-else-if="query && results"
-        class="absolute left-4 right-4 z-50 mt-1 bg-white border border-stone-200 rounded-lg shadow-lg px-3 py-3 text-sm text-stone-600"
+        class="absolute left-4 right-4 bottom-full z-50 mb-1 bg-white border border-stone-200 rounded-lg shadow-lg px-3 py-3 text-sm text-stone-600"
       >No results</div>
     </div>
-
-    <!-- NAV -->
-    <nav class="flex-shrink-0 px-4 pb-4">
-      <div class="px-2 pb-1.5 text-xs font-medium uppercase tracking-widest text-stone-600">Library</div>
-      <RouterLink
-        v-for="item in navItems" :key="item.to"
-        :to="item.to"
-        class="nav-item"
-        :class="isActive(item.to) ? 'active' : ''"
-      >
-        <component :is="item.icon" :size="16" />
-        <span>{{ item.label }}</span>
-      </RouterLink>
-    </nav>
-
-    <!-- GENRE / YEAR FILTERS (desktop only — mobile has them in each view;
-         shown only on the Artists/Albums pages, which is what they filter) -->
-    <LibraryFilters v-if="showFilters" />
-
-    <!-- SCROBBLES -->
-    <RecentPlays />
-
-    <!-- FOOTER: rescan -->
-    <div class="flex-shrink-0 flex items-center px-6 py-4 justify-end">
-      <div class="flex items-center gap-3">
-        <button
-          v-if="config.isAdmin"
-          type="button"
-          class="text-stone-600 hover:text-amber-700 transition-colors disabled:opacity-40"
-          :title="scanning ? 'Scanning…' : 'Rescan library'"
-          :disabled="scanning"
-          @click="rescan"
-        >
-          <RefreshCw :size="15" :class="{ 'animate-spin': scanning }" />
-        </button>
-      </div>
     </div>
 
     </template>
