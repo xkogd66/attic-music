@@ -47,7 +47,7 @@ import { getRecentScrobbles, findLibraryAlbum } from '../api/scrobbles'
 
 const router = useRouter()
 
-const open = ref(true)
+const open = ref(false)
 const scrobbles = ref([])
 const busyIndex = ref(null)
 let timer = null
