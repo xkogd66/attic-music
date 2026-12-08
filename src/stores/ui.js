@@ -12,6 +12,9 @@ export const useUiStore = defineStore('ui', () => {
   // flag would reopen the app as a tiny window.
   const minimal = ref(!window.attic && localStorage.getItem(MINIMAL_KEY) === '1')
 
+  // Home's album of the day takes the whole content area: App.vue drops the sidebar.
+  const hideSidebar = ref(false)
+
   // Undefined in a browser/PWA, where you shrink the window by hand.
   const syncWindow = () => window.attic?.setMini?.(minimal.value)
 
@@ -41,5 +44,5 @@ export const useUiStore = defineStore('ui', () => {
     try { localStorage.setItem(THEME_KEY, dark.value ? 'dark' : 'light') } catch (_) {}
   }
 
-  return { minimal, setMinimal, toggleMinimal, dark, toggleDark }
+  return { minimal, setMinimal, toggleMinimal, dark, toggleDark, hideSidebar }
 })

@@ -7,7 +7,7 @@
 
       <!-- DESKTOP: sidebar + content (not mounted in mini-player mode) -->
       <div v-if="!ui.minimal" class="hidden md:flex flex-1 overflow-hidden">
-        <SideBar :show-filters="!!filterScope" />
+        <SideBar v-if="!ui.hideSidebar" :show-filters="!!filterScope" />
         <main class="flex-1 flex flex-col overflow-hidden">
           <RouterView />
         </main>

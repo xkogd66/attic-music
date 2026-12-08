@@ -179,7 +179,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getNewestAlbums, getRandomAlbums, getAlbum } from '../api/subsonic'
 import { albumCover, onAlbumCoverError } from '../api/covers'
@@ -248,6 +248,10 @@ async function loadAlbumOfTheDay() {
   aotd.value = album
   localStorage.setItem(AOTD_KEY, today)
 }
+
+// No sidebar while the card is up (desktop; mobile has none).
+watch(aotd, v => { ui.hideSidebar = !!v })
+onUnmounted(() => { ui.hideSidebar = false })
 
 async function playAotd() {
   const { tracks } = await getAlbum(aotd.value.id)
