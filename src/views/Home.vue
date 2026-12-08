@@ -19,7 +19,28 @@
       </button>
     </div>
     <div class="flex-1 overflow-y-auto pb-40 md:pb-6">
-      <div v-if="loading" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
+      <!-- Album of the day: first Home visit of the day, replaces the page until skipped. -->
+      <div v-if="aotd" class="min-h-full flex items-center justify-center px-4 py-6 md:px-8">
+        <section aria-label="Album of the day" class="w-full max-w-[960px] flex flex-col md:flex-row gap-7 bg-white border border-stone-200 rounded-2xl p-6">
+          <div class="w-56 h-56 flex-shrink-0 bg-amber-50 rounded-xl overflow-hidden relative">
+            <div class="w-full h-full flex items-center justify-center text-5xl">💿</div>
+            <img :src="albumCover(aotd)" :alt="aotd.name" class="absolute inset-0 w-full h-full object-cover" @error="e => onAlbumCoverError(e, aotd)" />
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-2">
+            <div class="text-xs font-medium uppercase tracking-widest text-amber-700">Album of the day · {{ todayLabel }}</div>
+            <h1 class="mt-1 font-serif text-4xl font-bold leading-tight">{{ aotd.name }}</h1>
+            <div class="text-stone-700">{{ aotd.albumArtist || aotd.artist }}</div>
+            <div class="text-sm text-stone-600">{{ aotdMeta }}<AlbumRating :album="aotd" /></div>
+            <div class="mt-auto pt-4 flex gap-3">
+              <button type="button" class="flex items-center gap-2 h-11 px-5 rounded-full bg-stone-900 text-white text-sm font-semibold" @click="playAotd">
+                <Play :size="14" fill="currentColor" />Play album
+              </button>
+              <button type="button" class="h-11 px-5 rounded-full border border-stone-300 bg-white text-sm font-medium" @click="aotd = null">Skip</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div v-else-if="loading" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
       <template v-else>
 
         <!-- ══ DESKTOP: carousels ══ -->
@@ -158,17 +179,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getArtists, getNewestAlbums, getRandomAlbums } from '../api/subsonic'
+import { getNewestAlbums, getRandomAlbums, getAlbum } from '../api/subsonic'
 import { albumCover, onAlbumCoverError } from '../api/covers'
 import AlbumRating from '../components/AlbumRating.vue'
 import { useUiStore } from '../stores/ui'
 import { useConfigStore } from '../stores/config'
-import { Sun, Moon } from 'lucide-vue-next'
+import { usePlayerStore } from '../stores/player'
+import { Sun, Moon, Play } from 'lucide-vue-next'
 
 const ui     = useUiStore()
 const config = useConfigStore()
+const player = usePlayerStore()
 
 const router = useRouter()
 
@@ -186,29 +209,69 @@ function goToAlbum(album) {
   router.push({ name: 'album-detail', params: { id: album.id } })
 }
 
+// First 20 distinct artists of an album list.
+function distinctArtists(albums) {
+  const seen = new Set()
+  const artists = []
+  for (const album of albums) {
+    if (album.artistId && !seen.has(album.artistId)) {
+      seen.add(album.artistId)
+      artists.push({ id: album.artistId, name: album.albumArtist || album.artist })
+      if (artists.length >= 20) break
+    }
+  }
+  return artists
+}
+
+function show({ newestAlbums, randomAlbums }) {
+  recentArtists.value   = distinctArtists(newestAlbums)
+  discoverArtists.value = distinctArtists(randomAlbums)
+  recentAlbums.value    = newestAlbums
+  discoverAlbums.value  = randomAlbums
+}
+
+// Album of the day: one random album on the first Home visit of each day, per user.
+const AOTD_KEY   = `attic-aotd-${config.username}`
+const aotd       = ref(null)
+const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const aotdMeta   = computed(() => aotd.value && [
+  aotd.value.year,
+  aotd.value.songCount && `${aotd.value.songCount} tracks`,
+  aotd.value.genre,
+].filter(Boolean).join(' · '))
+
+async function loadAlbumOfTheDay() {
+  const today = new Date().toDateString()
+  if (localStorage.getItem(AOTD_KEY) === today) return
+  const [album] = await getRandomAlbums(1)
+  if (!album) return
+  aotd.value = album
+  localStorage.setItem(AOTD_KEY, today)
+}
+
+async function playAotd() {
+  const { tracks } = await getAlbum(aotd.value.id)
+  if (tracks.length) player.playTrack(tracks[0], tracks, 0)
+}
+
+// Stale-while-revalidate: draw the last Home payload at once, refresh from gonic behind it.
+const CACHE_KEY = 'attic-home'
+
 onMounted(async () => {
+  loadAlbumOfTheDay().catch(() => {})
+  const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')
+  if (cached) {
+    show(cached)
+    loading.value = false
+  }
   try {
-    const [index, newestAlbums, randomAlbums] = await Promise.all([
-      getArtists(),
+    const [newestAlbums, randomAlbums] = await Promise.all([
       getNewestAlbums(100),
       getRandomAlbums(20).catch(() => []),
     ])
-
-    const all = index.flatMap(g => g.artist)
-    discoverArtists.value = [...all].sort(() => Math.random() - 0.5).slice(0, 20)
-
-    const seen = new Set()
-    const artists = []
-    for (const album of newestAlbums) {
-      if (album.artistId && !seen.has(album.artistId)) {
-        seen.add(album.artistId)
-        artists.push({ id: album.artistId, name: album.albumArtist || album.artist })
-        if (artists.length >= 20) break
-      }
-    }
-    recentArtists.value   = artists
-    recentAlbums.value    = newestAlbums
-    discoverAlbums.value  = randomAlbums
+    const data = { newestAlbums, randomAlbums }
+    show(data)
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data))
   } finally {
     loading.value = false
   }

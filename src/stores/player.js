@@ -30,6 +30,9 @@ export const usePlayerStore = defineStore('player', () => {
   let scrobbleSubmitted = false
   let scrobbleThreshold = Infinity
 
+  // queue indices already played — shuffle picks only from the rest
+  let played = new Set()
+
   // ── COMPUTED ──────────────────────────────────────────
   const progressPct = computed(() =>
     duration.value ? (currentTime.value / duration.value) * 100 : 0
@@ -98,6 +101,7 @@ export const usePlayerStore = defineStore('player', () => {
   function playFromQueue(index) {
     if (index < 0 || index >= queue.value.length) return
     currentIndex.value = index
+    played.add(index)
     startTrack(queue.value[index])
   }
 
@@ -105,6 +109,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (trackList) {
       queue.value = [...trackList]
       currentIndex.value = index
+      played = new Set([index])
     }
     startTrack(track)
   }
@@ -118,7 +123,8 @@ export const usePlayerStore = defineStore('player', () => {
   function nextTrack() {
     if (!queue.value.length) return
     if (shuffle.value) {
-      playFromQueue(Math.floor(Math.random() * queue.value.length))
+      const left = queue.value.map((_, i) => i).filter(i => !played.has(i))
+      if (left.length) playFromQueue(left[Math.floor(Math.random() * left.length)])
     } else {
       const next = currentIndex.value + 1
       if (next < queue.value.length) playFromQueue(next)
@@ -132,7 +138,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function addToQueue(track)  { queue.value.push(track) }
-  function clearQueue()       { queue.value = []; currentIndex.value = -1 }
+  function clearQueue()       { queue.value = []; currentIndex.value = -1; played.clear() }
   function jumpToQueue(index) { playFromQueue(index) }
 
   // Full stop (used on logout): halt audio, drop the stream, empty the queue.
@@ -142,6 +148,7 @@ export const usePlayerStore = defineStore('player', () => {
     audio.load()
     queue.value = []
     currentIndex.value = -1
+    played.clear()
     currentTrack.value = null
     currentTime.value = 0
     duration.value = 0

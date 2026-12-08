@@ -156,7 +156,7 @@ Use this to find code without searching.
 
 ### 5.1 Player store (`stores/player.js`)
 - One module-level `Audio` (`preload='auto'`). Stream URL: `<server>/rest/stream?…&id=<id>&format=raw` (builds its own URL; same auth as `buildUrl`).
-- `playTrack(track, list?, index)` replaces the queue when a list is given; `playFromQueue(i)`; `togglePlay`; `nextTrack` (shuffle = random index; no wrap at end); `prevTrack` (restarts if > 3 s in); `addToQueue`; `clearQueue`; `jumpToQueue`; `seek(event, el)` (click position on a bar); `setVolume`/`toggleMute`; `fmt(secs)`.
+- `playTrack(track, list?, index)` replaces the queue when a list is given; `playFromQueue(i)`; `togglePlay`; `nextTrack` (shuffle = random index not yet played since the queue was replaced/cleared, tracked in a `played` set; stops once every track has played; no wrap at end); `prevTrack` (restarts if > 3 s in); `addToQueue`; `clearQueue`; `jumpToQueue`; `seek(event, el)` (click position on a bar); `setVolume`/`toggleMute`; `fmt(secs)`.
 - `ended` → repeat replays the same track, else `nextTrack()`.
 - **Scrobble**: threshold `max(30, min(duration/2, 240))` s, set on `durationchange`; once crossed, `scrobble(track)` from `api/scrobbles.js` (once per track). See §10.
 - Media Session: metadata (artwork = `trackCover(track)`), position state on every `timeupdate`, handlers play/pause/next/prev/seekto.
@@ -181,9 +181,11 @@ Order: manual (`attic_lyrics_<id>`) → in-memory cache by track id → `https:/
 ## 6. Library views
 
 ### 6.1 Home (`views/Home.vue`)
-On mount, in parallel: `getArtists()`, `getNewestAlbums(100)`, `getRandomAlbums(20)`.
+On mount, in parallel: `getNewestAlbums(100)`, `getRandomAlbums(20)` (no `getArtists()`).
+- **Cache**: stale-while-revalidate in `localStorage['attic-home']` (`{newestAlbums, randomAlbums}`). If present it renders immediately (no "Loading…"), then the fresh gonic result replaces it and is saved.
 - Recent artists = first 20 distinct `artistId`s from newest albums (name = `albumArtist || artist`).
-- Discover artists = 20 random from the full index (client shuffle).
+- Discover artists = distinct `artistId`s from the 20 random albums (so ≤ 20).
+- **Album of the day**: on mount, unless `localStorage['attic-aotd-<username>']` equals today's `toDateString()`, `getRandomAlbums(1)`; on success the key is set to today and the album card (cover, title, artist, year · tracks · genre + rating, **Play album** / **Skip**) replaces the whole Home content. Play = `getAlbum(id)` → `player.playTrack(tracks[0], tracks, 0)`; Skip clears it and shows the normal Home (whose data loads behind it). Fetch failure = no card, retried next visit.
 - **Desktop** (`hidden md:block`): Recently Added (artists), Discover Artists, Discover Albums — each a one-row grid (`auto-fill minmax(7.5rem,1fr)`, `grid-auto-rows:0`, no bottom padding).
 - **Mobile** (`md:hidden`): Recently Added Artists, Recently Added Albums, Discover Albums — 4 each, `Show all ›` links. Top bar: favicon + "attic music" + dark toggle.
 
