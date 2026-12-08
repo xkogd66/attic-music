@@ -183,6 +183,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getNewestAlbums, getRandomAlbums, getAlbum } from '../api/subsonic'
 import { albumCover, onAlbumCoverError } from '../api/covers'
+import { getAlbumOfTheDay, today } from '../api/aotd'
 import AlbumRating from '../components/AlbumRating.vue'
 import { useUiStore } from '../stores/ui'
 import { useConfigStore } from '../stores/config'
@@ -230,11 +231,11 @@ function show({ newestAlbums, randomAlbums }) {
   discoverAlbums.value  = randomAlbums
 }
 
-// Album of the day: one random album on the first Home visit of each day, per user.
+// Album of the day: chat-server's pick, shown on the first Home visit of each day, per user and device.
 const AOTD_KEY   = `attic-aotd-${config.username}`
 const aotd       = ref(null)
 // Known synchronously, so the normal Home never draws first while the card is due.
-const aotdDue    = ref(localStorage.getItem(AOTD_KEY) !== new Date().toDateString())
+const aotdDue    = ref(localStorage.getItem(AOTD_KEY) !== today())
 const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const aotdMeta   = computed(() => aotd.value && [
   aotd.value.year,
@@ -244,10 +245,9 @@ const aotdMeta   = computed(() => aotd.value && [
 
 async function loadAlbumOfTheDay() {
   if (!aotdDue.value) return
-  const [album] = await getRandomAlbums(1)
-  if (!album) { aotdDue.value = false; return }
+  const { album } = await getAlbumOfTheDay()
   aotd.value = album
-  localStorage.setItem(AOTD_KEY, new Date().toDateString())
+  localStorage.setItem(AOTD_KEY, today())
 }
 
 function skipAotd() {

@@ -196,6 +196,64 @@ async function getRating(artist, album, force = false) {
   return r;
 }
 
+// ── Album of the day ────────────────────────────────────────────────────
+// Per user, one album per (client-local) date, picked here so every device
+// gets the same one. No album repeats within a cycle; once every album has
+// been shown, cycle + 1 starts over. History { [username]: [{date, cycle,
+// album}] } in AOTD_FILE, next to the ratings.
+const AOTD_FILE = `${process.env.DATA_DIR || "/data"}/aotd.json`;
+let aotd = {};
+try {
+  aotd = JSON.parse(readFileSync(AOTD_FILE, "utf8"));
+} catch (err) {
+  if (err.code !== "ENOENT") {
+    console.error(`[ERROR] cannot read ${AOTD_FILE}: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+const albumList = async (params) => (await subsonic("getAlbumList2", params)).albumList2?.album ?? [];
+
+async function pickAlbum(history) {
+  const cycle = history.at(-1)?.cycle ?? 0;
+  const seen = new Set(history.filter((h) => h.cycle === cycle).map((h) => h.album.id));
+  const random = await albumList({ type: "random", size: 500 });
+  const hit = random.find((a) => !seen.has(a.id));
+  if (hit) return { cycle, album: hit };
+  // Random batch all seen: late in a cycle. Page the whole library for what's left.
+  const left = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await albumList({ type: "alphabeticalByName", size: 500, offset });
+    left.push(...page.filter((a) => !seen.has(a.id)));
+    if (page.length < 500) break;
+  }
+  if (left.length) return { cycle, album: left[Math.floor(Math.random() * left.length)] };
+  return { cycle: cycle + 1, album: random[0] };
+}
+
+// One pick at a time per user, so two devices opening Home together agree.
+const aotdPending = new Map();
+function albumOfTheDay(username, date) {
+  const history = (aotd[username] ??= []);
+  if (history.at(-1)?.date === date) return Promise.resolve(history.at(-1));
+  if (!aotdPending.has(username)) {
+    aotdPending.set(
+      username,
+      pickAlbum(history)
+        .then(({ cycle, album }) => {
+          if (!album) throw new Error("library is empty");
+          const entry = { date, cycle, album };
+          history.push(entry);
+          writeFileSync(`${AOTD_FILE}.tmp`, JSON.stringify(aotd));
+          renameSync(`${AOTD_FILE}.tmp`, AOTD_FILE);
+          return entry;
+        })
+        .finally(() => aotdPending.delete(username)),
+    );
+  }
+  return aotdPending.get(username);
+}
+
 // ── Scrobbles ───────────────────────────────────────────────────────────
 // The app's own scrobbler (replaces Last.fm): rows in ClickHouse
 // music.scrobbles (ts DateTime, artist, album, track, mbid, username), all
@@ -488,7 +546,7 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     return upstreamError(err);
   }
-  const needsUser = url.pathname === "/chat" || url.pathname.startsWith("/scrobbles");
+  const needsUser = url.pathname === "/chat" || url.pathname.startsWith("/scrobbles") || url.pathname.startsWith("/aotd");
   if (needsUser && !me) return json(401, { error: "login required" });
 
   if (url.pathname === "/scrobbles/stats" && req.method === "GET") {
@@ -541,6 +599,17 @@ const server = createServer(async (req, res) => {
       });
       return;
     }
+  }
+
+  if (url.pathname === "/aotd" && req.method === "GET") {
+    const date = url.searchParams.get("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return json(400, { error: "date=YYYY-MM-DD is required" });
+    albumOfTheDay(me.name, date).then((e) => json(200, e), upstreamError);
+    return;
+  }
+
+  if (url.pathname === "/aotd/history" && req.method === "GET") {
+    return json(200, [...(aotd[me.name] ?? [])].reverse());
   }
 
   if (url.pathname === "/ratings") {

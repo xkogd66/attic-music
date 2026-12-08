@@ -134,11 +134,11 @@ Use this to find code without searching.
 ## 4. Layout and navigation
 
 ### 4.1 Routes (`router/index.js`)
-`/login`, `/home`, `/artists`, `/artists/:id` (`artist-detail`), `/albums`, `/albums/:id` (`album-detail`), `/playlists`, `/playlists/:id`, `/search`, `/tools`, `/stats`, `/` → `/home`. Views are eagerly imported.
+`/login`, `/home`, `/artists`, `/artists/:id` (`artist-detail`), `/albums`, `/albums/:id` (`album-detail`), `/playlists`, `/playlists/:id`, `/search`, `/tools`, `/stats`, `/aotd`, `/` → `/home`. Views are eagerly imported.
 
 ### 4.2 Desktop (`md` ≥ 768px)
 - `App.vue`: `SideBar` + `<main><RouterView/></main>`, then `<Player/>`. In mini-player mode (`ui.minimal`) neither layout wrapper renders; only `Player` → `MiniWindow`.
-- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): title "attic player" (server URL tooltip) + collapse button → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (sign out · current user · dark toggle · rescan · mini-player). Collapsed strip shows nav icons only.
+- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): title "attic player" (server URL tooltip) + collapse button → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Album of the day, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (sign out · current user · dark toggle · rescan · mini-player). Collapsed strip shows nav icons only.
 - Sidebar search: 300 ms debounce → `search()`; dropdown of artists/albums/tracks; track click plays that single song; outside click closes.
 - Layout rules (enforced by convention): sections `px-4` with `px-2` inside (one 24 px text edge), no divider lines, headings `text-xs font-medium uppercase tracking-widest text-stone-600`.
 
@@ -185,7 +185,8 @@ On mount, in parallel: `getNewestAlbums(100)`, `getRandomAlbums(20)` (no `getArt
 - **Cache**: stale-while-revalidate in `localStorage['attic-home']` (`{newestAlbums, randomAlbums}`). If present it renders immediately (no "Loading…"), then the fresh gonic result replaces it and is saved.
 - Recent artists = first 20 distinct `artistId`s from newest albums (name = `albumArtist || artist`).
 - Discover artists = distinct `artistId`s from the 20 random albums (so ≤ 20).
-- **Album of the day**: on mount, unless `localStorage['attic-aotd-<username>']` equals today's `toDateString()`, `getRandomAlbums(1)`; on success the key is set to today and the album card (cover, title, artist, year · tracks · genre + rating, **Play album** / **Skip**) replaces the whole Home content, and `ui.hideSidebar` (follows `aotdDue`, cleared on unmount) makes `App.vue` drop the desktop `SideBar` while it shows. Play = `getAlbum(id)` → `player.playTrack(tracks[0], tracks, 0)`; Skip clears it and shows the normal Home (whose data loads behind it). `aotdDue` (key ≠ today) is read synchronously at setup: while it is true and the album hasn't arrived, Home shows "Loading…" with no sidebar, so the normal Home never draws first. Fetch failure / no album = `aotdDue` false → normal Home, retried next visit.
+- **Album of the day**: on mount, unless `localStorage['attic-aotd-<username>']` equals `today()` (local `YYYY-MM-DD`, `api/aotd.js`), `getAlbumOfTheDay()` (chat-server `GET /aotd?date=`, see §13.2 — the server picks, so every device gets the same album that day); on success the key is set to today and the album card (cover, title, artist, year · tracks · genre + rating, **Play album** / **Skip**) replaces the whole Home content, and `ui.hideSidebar` (follows `aotdDue`, cleared on unmount) makes `App.vue` drop the desktop `SideBar` while it shows. Play = `getAlbum(id)` → `player.playTrack(tracks[0], tracks, 0)`; Skip clears it and shows the normal Home (whose data loads behind it). `aotdDue` (key ≠ today) is read synchronously at setup: while it is true and the album hasn't arrived, Home shows "Loading…" with no sidebar, so the normal Home never draws first. Fetch failure = `aotdDue` false → normal Home, retried next visit.
+- **Past albums of the day**: sidebar "Album of the day" → `/aotd` (`views/AlbumOfTheDay.vue`): `getAlbumOfTheDayHistory()` (newest first) as a cover grid with the date; click → `album-detail`. Desktop only — no `BottomNav` tab.
 - **Desktop** (`hidden md:block`): Recently Added (artists), Discover Artists, Discover Albums — each a one-row grid (`auto-fill minmax(7.5rem,1fr)`, `grid-auto-rows:0`, no bottom padding).
 - **Mobile** (`md:hidden`): Recently Added Artists, Recently Added Albums, Discover Albums — 4 each, `Show all ›` links. Top bar: favicon + "attic music" + dark toggle.
 
@@ -354,6 +355,7 @@ Reachable publicly through nginx at `https://music.ekskog.me/artist-images/…`.
 | `POST /scrobbles {artist, album?, track}` | insert (lowercased, server timestamp) → 201 |
 | `GET /scrobbles/stats?by=&year=&artist=&limit=` | play counts |
 | `GET /ratings`, `POST /ratings?artist=&album=[&force=1]` | Discogs ratings |
+| `GET /aotd?date=YYYY-MM-DD`, `GET /aotd/history` | Album of the day (user required). The first call for a new date picks: first unseen album of a random 500, else pages the whole library (`alphabeticalByName`, 500/page) for unseen ones; none left = `cycle + 1`, start over. One pick in flight per user. Stored `{[username]: [{date, cycle, album}]}` in `/data/aotd.json` (same PVC, tmp + rename; corrupt file stops startup). History = newest first. |
 
 - Upstream failures answer **424** (not 5xx — Cloudflare would replace a 502 body). `/chat` errors are 500.
 - Loop (`runChat`, max 5 turns): tools `search_music` (gonic search3, results accumulated by id), `show_songs` (the ids the UI renders; unknown ids dropped; never called → all found songs), `scrobble_stats`, `discogs_rating` (only when `DISCOGS_TOKEN`). Ends on a turn without tool calls. System prompt demands plain prose, 1–2 sentences.
