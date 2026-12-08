@@ -92,9 +92,18 @@
 
     <!-- NAV -->
     <nav class="flex-shrink-0 px-4 pb-4">
-      <div class="px-2 pb-1.5 text-xs font-medium uppercase tracking-widest text-stone-600">Library</div>
+      <div
+        class="flex items-center justify-between px-2 pb-1.5 cursor-pointer select-none"
+        @click="navOpen = !navOpen"
+      >
+        <span class="text-xs font-medium uppercase tracking-widest text-stone-600">Library</span>
+        <span
+          class="text-stone-500 text-sm transition-transform duration-200 inline-block leading-none"
+          :class="{ 'rotate-90': navOpen }"
+        >›</span>
+      </div>
       <RouterLink
-        v-for="item in navItems" :key="item.to"
+        v-for="item in navOpen ? navItems : []" :key="item.to"
         :to="item.to"
         class="nav-item"
         :class="isActive(item.to) ? 'active' : ''"
@@ -109,7 +118,7 @@
     <LibraryFilters v-if="showFilters" />
 
     <!-- BOTTOM: scrobbles + search, pinned to the bottom of the sidebar -->
-    <div class="mt-auto">
+    <div class="mt-auto min-h-0 flex flex-col">
     <RecentPlays />
 
     <!-- SEARCH (✨ inside the field opens Ask AI); results open upward -->
@@ -223,6 +232,8 @@ defineProps({ showFilters: { type: Boolean, default: false } })
 
 // Desktop sidebar collapsed to an icon strip. Not persisted — a reload expands it.
 const collapsed = ref(false)
+// Library nav list folded under its header. Open by default, not persisted.
+const navOpen = ref(true)
 
 const navItems = [
   { to: '/home',      icon: House,     label: 'Home'      },
