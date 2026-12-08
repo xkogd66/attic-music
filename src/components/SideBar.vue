@@ -57,6 +57,26 @@
         class="text-xs text-stone-600 truncate"
         :title="config.isAdmin ? `${config.username} (admin)` : config.username"
       >{{ config.username }}<span v-if="config.isAdmin" class="text-stone-600/70"> · admin</span></span>
+      <div class="ml-auto flex items-center gap-3 flex-shrink-0">
+        <button
+          type="button"
+          class="text-stone-600 hover:text-amber-700 transition-colors"
+          :title="ui.dark ? 'Light mode' : 'Dark mode'"
+          @click="ui.toggleDark()"
+        >
+          <Sun v-if="ui.dark" :size="15" />
+          <Moon v-else :size="15" />
+        </button>
+
+        <!-- MINI-PLAYER MODE TOGGLE -->
+        <button
+          class="text-stone-600 hover:text-amber-700 transition-colors"
+          title="Mini player"
+          @click="ui.setMinimal(true)"
+        >
+          <PanelLeftClose :size="15" />
+        </button>
+      </div>
     </div>
 
     <!-- SEARCH (✨ inside the field opens Ask AI) -->
@@ -159,19 +179,9 @@
     <!-- SCROBBLES -->
     <RecentPlays />
 
-    <!-- FOOTER: dark mode · rescan · mini player -->
+    <!-- FOOTER: rescan -->
     <div class="flex-shrink-0 flex items-center px-6 py-4 justify-end">
       <div class="flex items-center gap-3">
-        <button
-          type="button"
-          class="text-stone-600 hover:text-amber-700 transition-colors"
-          :title="ui.dark ? 'Light mode' : 'Dark mode'"
-          @click="ui.toggleDark()"
-        >
-          <Sun v-if="ui.dark" :size="15" />
-          <Moon v-else :size="15" />
-        </button>
-
         <button
           v-if="config.isAdmin"
           type="button"
@@ -181,15 +191,6 @@
           @click="rescan"
         >
           <RefreshCw :size="15" :class="{ 'animate-spin': scanning }" />
-        </button>
-
-        <!-- MINI-PLAYER MODE TOGGLE -->
-        <button
-          class="text-stone-600 hover:text-amber-700 transition-colors"
-          title="Mini player"
-          @click="ui.setMinimal(true)"
-        >
-          <PanelLeftClose :size="15" />
         </button>
       </div>
     </div>
