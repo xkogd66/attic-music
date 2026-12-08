@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col h-full overflow-hidden">
     <div class="px-4 py-3 border-b border-stone-200 bg-white flex-shrink-0 md:hidden flex items-center gap-2">
-      <img src="/favicon.svg" alt="" class="w-6 h-6" />
+      <img src="/logo.png" alt="" class="w-6 h-6" />
       <span class="font-serif text-lg font-semibold">attic music</span>
       <!-- Who is logged in (gonic username); admin gets a suffix. -->
       <span

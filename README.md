@@ -258,7 +258,7 @@ src/
 
 ### Mobile Home Page (Home.vue)
 - Landing page for mobile; loads on app start (`/` redirects to `/home`)
-- Top bar is the app identity — `public/favicon.svg` (the record mark) + "attic music"
+- Top bar is the app identity — `public/logo.png` (the headphones character; also the favicon, and the source of `icon-192/512.png` + `apple-touch-icon.png`) + "attic music"
   in the serif face — not a breadcrumb of the current route
 - **Three static rows of four, no horizontal scrolling anywhere**: **Recently Added
   Artists** (distinct artists derived from `getNewestAlbums`), **Recently Added

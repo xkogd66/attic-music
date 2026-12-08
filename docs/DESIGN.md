@@ -138,7 +138,7 @@ Use this to find code without searching.
 
 ### 4.2 Desktop (`md` ≥ 768px)
 - `App.vue`: `SideBar` + `<main><RouterView/></main>`, then `<Player/>`. In mini-player mode (`ui.minimal`) neither layout wrapper renders; only `Player` → `MiniWindow`.
-- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): title "attic player" (server URL tooltip) + collapse button → sign out · current user → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Album of the day, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (dark toggle · rescan · mini-player, right-aligned). Collapsed strip shows nav icons only.
+- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): `/logo.png` + title "attic player" (server URL tooltip) + collapse button → sign out · current user → search field with **✨ Ask** button → Library nav (**Home, Artists, Albums, Playlists, Stats, Album of the day, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → `RecentPlays` → footer (dark toggle · rescan · mini-player, right-aligned). Collapsed strip shows nav icons only.
 - Sidebar search: 300 ms debounce → `search()`; dropdown of artists/albums/tracks; track click plays that single song; outside click closes.
 - Layout rules (enforced by convention): sections `px-4` with `px-2` inside (one 24 px text edge), no divider lines, headings `text-xs font-medium uppercase tracking-widest text-stone-600`.
 
