@@ -35,12 +35,12 @@
               <button type="button" class="flex items-center gap-2 h-11 px-5 rounded-full bg-stone-900 text-white text-sm font-semibold" @click="playAotd">
                 <Play :size="14" fill="currentColor" />Play album
               </button>
-              <button type="button" class="h-11 px-5 rounded-full border border-stone-300 bg-white text-sm font-medium" @click="aotd = null">Skip</button>
+              <button type="button" class="h-11 px-5 rounded-full border border-stone-300 bg-white text-sm font-medium" @click="skipAotd">Skip</button>
             </div>
           </div>
         </section>
       </div>
-      <div v-else-if="loading" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
+      <div v-else-if="loading || aotdDue" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
       <template v-else>
 
         <!-- ══ DESKTOP: carousels ══ -->
@@ -233,6 +233,8 @@ function show({ newestAlbums, randomAlbums }) {
 // Album of the day: one random album on the first Home visit of each day, per user.
 const AOTD_KEY   = `attic-aotd-${config.username}`
 const aotd       = ref(null)
+// Known synchronously, so the normal Home never draws first while the card is due.
+const aotdDue    = ref(localStorage.getItem(AOTD_KEY) !== new Date().toDateString())
 const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const aotdMeta   = computed(() => aotd.value && [
   aotd.value.year,
@@ -241,16 +243,20 @@ const aotdMeta   = computed(() => aotd.value && [
 ].filter(Boolean).join(' · '))
 
 async function loadAlbumOfTheDay() {
-  const today = new Date().toDateString()
-  if (localStorage.getItem(AOTD_KEY) === today) return
+  if (!aotdDue.value) return
   const [album] = await getRandomAlbums(1)
-  if (!album) return
+  if (!album) { aotdDue.value = false; return }
   aotd.value = album
-  localStorage.setItem(AOTD_KEY, today)
+  localStorage.setItem(AOTD_KEY, new Date().toDateString())
 }
 
-// No sidebar while the card is up (desktop; mobile has none).
-watch(aotd, v => { ui.hideSidebar = !!v })
+function skipAotd() {
+  aotd.value    = null
+  aotdDue.value = false
+}
+
+// No sidebar while the card is due or up (desktop; mobile has none).
+watch(aotdDue, v => { ui.hideSidebar = v }, { immediate: true })
 onUnmounted(() => { ui.hideSidebar = false })
 
 async function playAotd() {
@@ -262,7 +268,7 @@ async function playAotd() {
 const CACHE_KEY = 'attic-home'
 
 onMounted(async () => {
-  loadAlbumOfTheDay().catch(() => {})
+  loadAlbumOfTheDay().catch(() => { aotdDue.value = false })
   const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')
   if (cached) {
     show(cached)
