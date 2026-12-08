@@ -31,10 +31,7 @@
 
     <!-- HEADER (server URL is the title's tooltip) -->
     <div class="px-6 pt-7 pb-2 flex-shrink-0 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <img src="/logo.png" alt="" class="w-7 h-7 flex-shrink-0" />
-        <div class="font-serif text-2xl font-semibold truncate" :title="config.server">attic player</div>
-      </div>
+      <img src="/logo.png" alt="attic player" :title="config.server" class="w-7 h-7 flex-shrink-0" />
       <button
         type="button"
         class="text-stone-600 hover:text-amber-700 transition-colors"

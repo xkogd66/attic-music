@@ -262,6 +262,7 @@ onUnmounted(() => { ui.hideSidebar = false })
 async function playAotd() {
   const { tracks } = await getAlbum(aotd.value.id)
   if (tracks.length) player.playTrack(tracks[0], tracks, 0)
+  goToAlbum(aotd.value)
 }
 
 // Stale-while-revalidate: draw the last Home payload at once, refresh from gonic behind it.
