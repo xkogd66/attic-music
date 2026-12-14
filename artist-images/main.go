@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -1254,8 +1256,15 @@ func enrichLyrics(dir string, apply bool, j *job) ([]change, error) {
 
 // ── Admin check ─────────────────────────────────────────────────
 // Reads (covers, avatars, job status) are open; every other request must carry
-// the credentials of a gonic admin (X-Auth-User / X-Auth-Pass, the same u/p the
-// app sends gonic), checked with gonic getUser. Valid answers are cached 5 min.
+// the credentials of a gonic admin, checked with gonic getUser:
+//
+//	X-Auth-User + X-Auth-Salt + X-Auth-Token  (t = md5(password + salt)), or
+//	X-Auth-User + X-Auth-Pass                 (`enc:<hex>`, accepted during the
+//	                                           transition so stale tabs work)
+//
+// Valid answers are cached 5 min under a SHA-256 of the credentials, never the
+// credentials themselves. The old X-Auth-Pass form can be dropped once every
+// caller sends the salt/token pair.
 var gonicURL string
 
 type authEntry struct {
@@ -1268,18 +1277,30 @@ var (
 	authCache = map[string]authEntry{}
 )
 
-func isGonicAdmin(user, pass string) bool {
-	if user == "" || pass == "" {
+func isGonicAdmin(user, salt, token, pass string) bool {
+	q := url.Values{"u": {user}, "v": {"1.16.1"}, "c": {"artist-images"}, "f": {"json"}}
+	var secret string
+	switch {
+	case user != "" && salt != "" && token != "":
+		q.Set("t", token)
+		q.Set("s", salt)
+		secret = salt + "\x00" + token
+	case user != "" && pass != "":
+		q.Set("p", pass)
+		secret = "\x00" + pass
+	default:
 		return false
 	}
-	key := user + "\x00" + pass
+	sum := sha256.Sum256([]byte(user + "\x00" + secret))
+	key := hex.EncodeToString(sum[:])
 	authMu.Lock()
 	e, ok := authCache[key]
 	authMu.Unlock()
 	if ok && time.Since(e.at) < 5*time.Minute {
 		return e.admin
 	}
-	q := url.Values{"u": {user}, "p": {pass}, "v": {"1.16.1"}, "c": {"artist-images"}, "f": {"json"}}
+	// No password is ever reversible from what's sent: the token is salted with
+	// a random per-request salt, so a captured header is useless afterwards.
 	resp, err := httpClient.Get(gonicURL + "/rest/getUser.view?" + q.Encode())
 	if err != nil {
 		log.Printf("auth: gonic getUser: %v", err)
@@ -1306,7 +1327,12 @@ func isGonicAdmin(user, pass string) bool {
 func adminWrites(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
-			!isGonicAdmin(r.Header.Get("X-Auth-User"), r.Header.Get("X-Auth-Pass")) {
+		!isGonicAdmin(
+			r.Header.Get("X-Auth-User"),
+			r.Header.Get("X-Auth-Salt"),
+			r.Header.Get("X-Auth-Token"),
+			r.Header.Get("X-Auth-Pass"),
+		) {
 			http.Error(w, "admin only", http.StatusForbidden)
 			return
 		}

@@ -19,7 +19,7 @@
       </button>
     </div>
     <div class="flex-1 overflow-y-auto pb-40 md:pb-6">
-      <!-- Album of the day: first Home visit of the day, replaces the page until skipped. -->
+      <!-- Album of the day: shown on every Home visit until today's album has been played on this device. -->
       <div v-if="aotd" class="min-h-full flex items-center justify-center px-4 py-6 md:px-8">
         <section aria-label="Album of the day" class="w-full max-w-[960px] flex flex-col md:flex-row gap-7 bg-white border border-stone-200 rounded-2xl p-6">
           <div class="w-56 h-56 flex-shrink-0 bg-amber-50 rounded-xl overflow-hidden relative">
@@ -31,9 +31,18 @@
             <h1 class="mt-1 font-serif text-4xl font-bold leading-tight">{{ aotd.name }}</h1>
             <div class="text-stone-700">{{ aotd.albumArtist || aotd.artist }}</div>
             <div class="text-sm text-stone-600">{{ aotdMeta }}<AlbumRating :album="aotd" /></div>
-            <div class="mt-auto pt-4 flex gap-3">
+            <div class="mt-auto pt-4 flex flex-wrap gap-3">
               <button type="button" class="flex items-center gap-2 h-11 px-5 rounded-full bg-stone-900 text-white text-sm font-semibold" @click="playAotd">
                 <Play :size="14" fill="currentColor" />Play album
+              </button>
+              <button
+                type="button"
+                class="flex items-center gap-2 h-11 px-5 rounded-full border border-stone-300 bg-white text-sm font-medium disabled:opacity-50"
+                :disabled="rerolling"
+                title="Already heard it today? Draw a different album"
+                @click="rerollAotd"
+              >
+                <Dices :size="14" />{{ rerolling ? 'Rolling…' : 'Reroll' }}
               </button>
               <button type="button" class="h-11 px-5 rounded-full border border-stone-300 bg-white text-sm font-medium" @click="skipAotd">Skip</button>
             </div>
@@ -183,12 +192,12 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getNewestAlbums, getRandomAlbums, getAlbum } from '../api/subsonic'
 import { albumCover, onAlbumCoverError } from '../api/covers'
-import { getAlbumOfTheDay, today } from '../api/aotd'
+import { getAlbumOfTheDay, getAlbumOfTheDayHistory, skipAlbumOfTheDay, rerollAlbumOfTheDay, hasToday, today } from '../api/aotd'
 import AlbumRating from '../components/AlbumRating.vue'
 import { useUiStore } from '../stores/ui'
 import { useConfigStore } from '../stores/config'
 import { usePlayerStore } from '../stores/player'
-import { Sun, Moon, Play } from 'lucide-vue-next'
+import { Sun, Moon, Play, Dices } from 'lucide-vue-next'
 
 const ui     = useUiStore()
 const config = useConfigStore()
@@ -231,11 +240,14 @@ function show({ newestAlbums, randomAlbums }) {
   discoverAlbums.value  = randomAlbums
 }
 
-// Album of the day: chat-server's pick, shown on the first Home visit of each day, per user and device.
-const AOTD_KEY   = `attic-aotd-${config.username}`
+// Album of the day: chat-server's pick for today, shown on every Home visit
+// unless it's already been played on this device today (this device's record,
+// so the card comes back on a new phone/browser) or skipped for this account
+// (server-stored, so that holds everywhere). Whether today has a pick at all is
+// the server's history talking (not a stored client flag): no entry → pick one.
 const aotd       = ref(null)
-// Known synchronously, so the normal Home never draws first while the card is due.
-const aotdDue    = ref(localStorage.getItem(AOTD_KEY) !== today())
+// Starts true so the normal Home never draws before we know; corrected below.
+const aotdDue    = ref(true)
 const todayLabel = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const aotdMeta   = computed(() => aotd.value && [
   aotd.value.year,
@@ -243,16 +255,61 @@ const aotdMeta   = computed(() => aotd.value && [
   aotd.value.genre,
 ].filter(Boolean).join(' · '))
 
-async function loadAlbumOfTheDay() {
-  if (!aotdDue.value) return
-  const { album } = await getAlbumOfTheDay()
-  aotd.value = album
-  localStorage.setItem(AOTD_KEY, today())
+// Played today on this device → stop offering the card until tomorrow.
+const playedKey = () => `attic-aotd-played-${config.username}`
+function playedToday() {
+  try { return localStorage.getItem(playedKey()) === today() } catch { return false }
 }
 
-function skipAotd() {
+async function loadAlbumOfTheDay() {
+  if (playedToday()) {
+    aotdDue.value = false
+    return
+  }
+  const history = await getAlbumOfTheDayHistory()
+  if (hasToday(history)) {
+    aotdDue.value = false
+    return
+  }
+  const today_ = await getAlbumOfTheDay()
+  // Skipped already for this account → no card, whether or not this device
+  // ever saw one.
+  if (today_.dismissed) {
+    aotdDue.value = false
+    return
+  }
+  aotd.value = today_.album
+}
+
+// Account-local skip: the server records it, every device then agrees, and it
+// is not counted as a seen album.
+async function skipAotd() {
   aotd.value    = null
   aotdDue.value = false
+  try {
+    await skipAlbumOfTheDay()
+  } catch {
+    // Already hidden for this visit; the skip simply won't persist.
+  }
+}
+
+// Reroll: already heard today's pick? The server drops it (not recorded as the
+// album of the day, not marked seen) and draws another, excluding everything
+// rerolled away today. The card stays up with the new album.
+const rerolling = ref(false)
+async function rerollAotd() {
+  if (rerolling.value) return
+  rerolling.value = true
+  const previous = aotd.value
+  try {
+    const entry = await rerollAlbumOfTheDay()
+    aotd.value = entry.album
+  } catch {
+    // Keep showing what was there rather than an empty card.
+    aotd.value = previous
+  } finally {
+    rerolling.value = false
+  }
 }
 
 // No sidebar while the card is due or up (desktop; mobile has none).
@@ -260,6 +317,8 @@ watch(aotdDue, v => { ui.hideSidebar = v }, { immediate: true })
 onUnmounted(() => { ui.hideSidebar = false })
 
 async function playAotd() {
+  // Recorded before navigating: coming back to Home today must not re-offer it.
+  try { localStorage.setItem(playedKey(), today()) } catch { /* still played */ }
   const { tracks } = await getAlbum(aotd.value.id)
   if (tracks.length) player.playTrack(tracks[0], tracks, 0)
   goToAlbum(aotd.value)

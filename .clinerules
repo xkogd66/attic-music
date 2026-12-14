@@ -1,0 +1,93 @@
+# Project rules
+
+These are binding. Where they conflict with a general instinct to be helpful,
+proactive, or thorough, **these rules win**. Read them before the first tool call
+of every task.
+
+---
+
+## STOP means stop
+
+- "**let me** …", "I'll test it", "I want to try", "hold on", "wait" = the user
+  is taking over. Acknowledge in one short line and **make no tool calls**.
+- "**shut up**", "stop", "enough", "no" = end the turn immediately. No tool
+  calls, no status report, no summary of what was cleaned up. One line at most,
+  or nothing.
+- Being told to stop is not an invitation to explain, wrap up, tidy artefacts,
+  or report state. **Just stop.**
+- "I'm skeptical" / "let me test this" / "that's a lot of changes" is a
+  statement about the user's confidence. It is **not** a request for evidence
+  and not permission to start verifying anything.
+
+## Never build, compile, lint, or run it
+
+The user builds and tests this repo, always. Do **not** run any of these, in any
+language, for any reason, including "just to check":
+
+- `npm run build` / `dev` / `preview`, `npx vite build`, `npx <anything>`
+- `go build`, `go vet`, `go run`, `gofmt`
+- `docker build`, `docker run` (including `golang:... go build`)
+- `node <file>` to execute or smoke-test project code, `node --check`
+- any compiler, bundler, linter, type checker, or test runner
+
+Editing the files is the job. Reporting that something "builds" or "passes" is
+not worth the rule break — the user will tell you.
+
+## No test harnesses, no simulations, no stubs
+
+Do not stand up servers, stub services, mock APIs, or scratch directories to
+prove behaviour. Do not write Node/Python one-liners that re-implement project
+logic to check it. Do not `npm install` to make something runnable.
+
+If you believe extra proof is warranted, **say so in one sentence and let the
+user decide.** Never proceed on your own.
+
+## Answer only what was asked
+
+- Make the change that was asked for, and nothing more.
+- Do not add fallbacks, guards, or error paths for situations the user has not
+  said are possible. This library is the only library; the environment is
+  known. If you think a case is possible, **ask** — do not build for it.
+- Do not add features, endpoints, flags, or "nice to have" extras.
+- Remove over-engineering you spot in your own work rather than defending it.
+
+## Gather context, then ask
+
+- Read `docs/DESIGN.md` first, then `README.md` and `docs/ARCHITECTURE.md`.
+  Find code and architecture from those docs, not from analysing the codebase.
+- Do not grep/dump the source to "understand the feature" unless explicitly
+  told to. Do not brute-force commands to explore.
+- Do not use git history to locate a feature's files.
+- When a requirement is unclear, **ask a question** instead of assuming and
+  building.
+
+## Destructive and shared-state actions
+
+- Never run, without explicit go-ahead in the same conversation: `git push`,
+  `git reset --hard`, `git rebase`, `git commit --amend`, branch deletion,
+  anything that rewrites history, `rm -rf` outside a throwaway path.
+- `kubectl` read-only (`get`, `describe`, `logs`, `top`) is fine against the
+  homelab cluster (`~/.kube/config-homelab`). **State-changing** commands
+  (`apply`, `delete`, `rollout restart`, `scale`, `cordon`/`drain`) need the
+  user's explicit go-ahead first.
+- Never commit secrets. `k8s/chat-server-secret.yaml` and
+  `mcp-server/gonic.env` hold live keys. **This is a public repo.**
+
+## Honesty about your own work
+
+- Do not claim something was verified when it was not. "I did not run this" is
+  always an acceptable and preferred answer.
+- Do not overstate your limits to excuse a mistake ("the config wasn't loaded").
+  Own the error plainly.
+- If you broke one of these rules, say which one, in one sentence, and stop.
+  Do not compensate with more work.
+
+## Repo shape
+
+- `chat-server/`, `mcp-server/`, `artist-images/` are separate services with
+  their own `package.json` / `go.mod`. Not part of the Vite app, not in
+  `npm run build`.
+- Go sidecar pins `golang.org/x/image` ≤ v0.24.0 unless the builder's Go is
+  bumped too (see `CLAUDE.md`).
+- Deploy is push to `main` → GitHub Actions. The Cloudflare tunnel routing is
+  remote (Zero Trust dashboard), never in the repo or cluster.

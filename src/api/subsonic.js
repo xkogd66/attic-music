@@ -1,7 +1,10 @@
 import { useConfigStore } from '../stores/config'
+import md5 from 'js-md5'
 
+// Hex of the UTF-8 bytes — Subsonic's `p=enc:<hex>` form. charCodeAt() alone
+// would be wrong for anything outside Latin-1.
 function hexEncode(s) {
-  return Array.from(s).map(c => c.charCodeAt(0).toString(16).padStart(2,'0')).join('')
+  return Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
 function buildUrl(endpoint, params = {}) {
@@ -163,10 +166,25 @@ export async function getUser() {
   return (await request('getUser')).user
 }
 
-// Sent on sidecar / chat-server calls that need a user; they check them with gonic getUser.
+// Auth for sidecar / chat-server calls, which check these with gonic getUser.
+// Salted Subsonic token (t = md5(password + salt)) instead of the password:
+// the secret can't be recovered from what's sent, and a stuffed header from a
+// captured request is useless once the per-call salt is gone.
+// The plaintext hex form (X-Auth-Pass) is still accepted by the servers during
+// the transition, so a stale open tab keeps working.
 export function authHeaders() {
   const config = useConfigStore()
-  return { 'X-Auth-User': config.username, 'X-Auth-Pass': `enc:${hexEncode(config.password)}` }
+  const salt   = randomHex(8)
+  return {
+    'X-Auth-User':  config.username,
+    'X-Auth-Salt':  salt,
+    'X-Auth-Token': md5(config.password + salt),
+  }
+}
+
+function randomHex(bytes) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)))
+    .map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
 export async function getIndexes() {

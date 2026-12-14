@@ -72,18 +72,31 @@ async function subsonic(endpoint, params = {}) {
   return r;
 }
 
-// The caller's gonic identity from X-Auth-User / X-Auth-Pass (the u/p the app
-// sends gonic), checked with getUser. Valid answers are cached 5 min; null
-// means no or bad credentials.
+// The caller's gonic identity from the auth headers the app sends:
+//   X-Auth-User + X-Auth-Salt + X-Auth-Token  (t = md5(password + salt)), or
+//   X-Auth-User + X-Auth-Pass                 (`enc:<hex>`, accepted during the
+//                                             transition so stale tabs still work)
+// Checked with getUser. Valid answers are cached 5 min under a SHA-256 of the
+// credentials — never the credentials themselves; no password (or reversible
+// encoding of one) is held in memory. null means no or bad credentials.
 const authCache = new Map();
 async function whoami(req) {
   const u = req.headers["x-auth-user"];
-  const p = req.headers["x-auth-pass"];
-  if (!u || !p) return null;
-  const key = `${u}\0${p}`;
+  const salt = req.headers["x-auth-salt"];
+  const token = req.headers["x-auth-token"];
+  const pass = req.headers["x-auth-pass"];
+  const q = new URLSearchParams({ u, v: "1.16.1", c: "chat-server", f: "json" });
+  if (u && salt && token) {
+    q.set("t", token);
+    q.set("s", salt);
+  } else if (u && pass) {
+    q.set("p", pass);
+  } else {
+    return null;
+  }
+  const key = createHash("sha256").update(`${u}\0${salt ?? ""}\0${token ?? pass}`).digest("hex");
   const hit = authCache.get(key);
   if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.user;
-  const q = new URLSearchParams({ u, p, v: "1.16.1", c: "chat-server", f: "json" });
   const r = (await (await fetch(`${GONIC_URL}/rest/getUser.view?${q}`)).json())["subsonic-response"];
   if (r.status !== "ok") return null;
   const user = { name: r.user?.username || u, admin: !!r.user?.adminRole };
@@ -200,7 +213,15 @@ async function getRating(artist, album, force = false) {
 // Per user, one album per (client-local) date, picked here so every device
 // gets the same one. No album repeats within a cycle; once every album has
 // been shown, cycle + 1 starts over. History { [username]: [{date, cycle,
-// album}] } in AOTD_FILE, next to the ratings.
+// album}] } in AOTD_FILE, next to the ratings. Only the current cycle is
+// kept: when a pick starts a new cycle, entries from older cycles are dropped
+// (they no longer affect picks — "seen" only ever looks at the current cycle —
+// and the history page shows the current pass).
+//
+// Picking is a precomputed shuffled queue per cycle (queues[username]), so the
+// library is paged once per cycle, not once per late-cycle day: each day takes
+// the next id off the queue and fetches that album. Seen ids are skipped, and
+// ids that no longer exist (deleted files) are dropped as they fail.
 const AOTD_FILE = `${process.env.DATA_DIR || "/data"}/aotd.json`;
 let aotd = {};
 try {
@@ -214,21 +235,66 @@ try {
 
 const albumList = async (params) => (await subsonic("getAlbumList2", params)).albumList2?.album ?? [];
 
-async function pickAlbum(history) {
-  const cycle = history.at(-1)?.cycle ?? 0;
-  const seen = new Set(history.filter((h) => h.cycle === cycle).map((h) => h.album.id));
-  const random = await albumList({ type: "random", size: 500 });
-  const hit = random.find((a) => !seen.has(a.id));
-  if (hit) return { cycle, album: hit };
-  // Random batch all seen: late in a cycle. Page the whole library for what's left.
-  const left = [];
+// Every album id in the library, in alphabetical order (500/page), shuffled.
+async function buildQueue() {
+  const ids = [];
   for (let offset = 0; ; offset += 500) {
     const page = await albumList({ type: "alphabeticalByName", size: 500, offset });
-    left.push(...page.filter((a) => !seen.has(a.id)));
+    ids.push(...page.map((a) => a.id));
     if (page.length < 500) break;
   }
-  if (left.length) return { cycle, album: left[Math.floor(Math.random() * left.length)] };
-  return { cycle: cycle + 1, album: random[0] };
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return ids;
+}
+
+// The cycle's queue, rebuilt when it is missing, exhausted, or from another
+// cycle. `queues` is stored next to the history: { [username]: { cycle, ids,
+// cursor } }. The cursor marks how far the queue has been consumed.
+async function queueFor(username, cycle) {
+  const queues = (aotd.queues ??= {});
+  const q = queues[username];
+  if (q && q.cycle === cycle && q.cursor < q.ids.length) return q;
+  const ids = await buildQueue();
+  if (!ids.length) throw new Error("library is empty");
+  return (queues[username] = { cycle, ids, cursor: 0 });
+}
+
+// Next album for a given cycle: the next queue id that hasn't been seen and
+// still exists. Exhausting the queue returns no album — the cycle is over.
+async function pickAlbum(username, cycle, seen) {
+  const q = await queueFor(username, cycle);
+  while (q.cursor < q.ids.length) {
+    const id = q.ids[q.cursor++];
+    if (seen.has(id)) continue;
+    try {
+      const album = (await subsonic("getAlbum", { id })).album;
+      if (album) return { cycle, album };
+    } catch {
+      // Gone from the library: skip it; the cursor already moved past it.
+    }
+  }
+  aotd.queues[username] = null;
+  return { cycle: cycle + 1, album: null };
+}
+
+// The cycle to pick for, and that cycle's already-shown ids.
+function cycleState(history) {
+  const cycle = history.at(-1)?.cycle ?? 0;
+  const seen = new Set(history.filter((h) => h.cycle === cycle).map((h) => h.album.id));
+  return { cycle, seen };
+}
+
+// Pick for the current cycle; if its queue is used up, pick for the next one
+// (nothing shown there yet, so everything is a candidate). Two attempts at
+// most: a fresh cycle's queue is only empty when the library is.
+async function pickAlbumFrom(username, history) {
+  const { cycle, seen } = cycleState(history);
+  const pick = await pickAlbum(username, cycle, seen);
+  if (pick.album) return pick;
+  return pickAlbum(username, pick.cycle, new Set());
 }
 
 // One pick at a time per user, so two devices opening Home together agree.
@@ -239,19 +305,57 @@ function albumOfTheDay(username, date) {
   if (!aotdPending.has(username)) {
     aotdPending.set(
       username,
-      pickAlbum(history)
+      pickAlbumFrom(username, history)
         .then(({ cycle, album }) => {
           if (!album) throw new Error("library is empty");
           const entry = { date, cycle, album };
+          // A pick that starts a new cycle drops the previous cycles' entries, so
+          // the stored history (and the /aotd page) is the current pass only.
+          const prevCycle = history.at(-1)?.cycle;
+          if (prevCycle !== undefined && prevCycle !== cycle) {
+            history.splice(0, history.length, ...history.filter((h) => h.cycle === cycle));
+          }
           history.push(entry);
-          writeFileSync(`${AOTD_FILE}.tmp`, JSON.stringify(aotd));
-          renameSync(`${AOTD_FILE}.tmp`, AOTD_FILE);
+          saveAotd();
           return entry;
         })
         .finally(() => aotdPending.delete(username)),
     );
   }
   return aotdPending.get(username);
+}
+
+// Skip is account-local, not per device: the album is dismissed for that user
+// and date, so Home agrees on every device and after a reload. A dismissal is
+// deliberately NOT a pick — it never enters the history (so it isn't "seen",
+// can't be repeated or counted, and the /aotd page keeps showing real albums).
+// Dismissals expire by date key, and earlier ones are dropped on each write.
+function dismissAlbumOfTheDay(username, date) {
+  const mine = (aotd.dismissed ??= {})[username] ??= {};
+  for (const d of Object.keys(mine)) if (d < date) delete mine[d];
+  mine[date] = true;
+  saveAotd();
+  return { dismissed: true };
+}
+
+function isDismissed(username, date) {
+  return aotd.dismissed?.[username]?.[date] === true;
+}
+
+// Reroll: drop today's pick and draw another. The discarded album is NOT kept
+// as the album of the day and not counted as seen, so it can come up again on a
+// later day. The new pick is always a different album: it comes off the shared
+// shuffled queue, and every id already spent this cycle is skipped by pickAlbum.
+async function rerollAlbumOfTheDay(username, date) {
+  const history = (aotd[username] ??= []);
+  while (history.length && history.at(-1).date === date) history.pop();
+  saveAotd();
+  return albumOfTheDay(username, date);
+}
+
+function saveAotd() {
+  writeFileSync(`${AOTD_FILE}.tmp`, JSON.stringify(aotd));
+  renameSync(`${AOTD_FILE}.tmp`, AOTD_FILE);
 }
 
 // ── Scrobbles ───────────────────────────────────────────────────────────
@@ -604,7 +708,24 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/aotd" && req.method === "GET") {
     const date = url.searchParams.get("date");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return json(400, { error: "date=YYYY-MM-DD is required" });
+    // Skipped for this user on this date: no pick at all, so no queue slot is
+    // consumed and no history is written.
+    if (isDismissed(me.name, date)) return json(200, { dismissed: true });
     albumOfTheDay(me.name, date).then((e) => json(200, e), upstreamError);
+    return;
+  }
+
+  if (url.pathname === "/aotd/skip" && req.method === "POST") {
+    const date = url.searchParams.get("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return json(400, { error: "date=YYYY-MM-DD is required" });
+    return json(200, dismissAlbumOfTheDay(me.name, date));
+  }
+
+  if (url.pathname === "/aotd/reroll" && req.method === "POST") {
+    const date = url.searchParams.get("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return json(400, { error: "date=YYYY-MM-DD is required" });
+    if (isDismissed(me.name, date)) return json(409, { error: "today's album is skipped" });
+    rerollAlbumOfTheDay(me.name, date).then((e) => json(200, e), upstreamError);
     return;
   }
 
