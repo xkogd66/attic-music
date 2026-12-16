@@ -26,7 +26,11 @@ Browser / PWA / Electron  ── https://music.ekskog.me (Cloudflare tunnel → 
 
 gonic            192.168.1.8:4747 (plain Linux process, outside k8s) — indexes NFS
 NFS share        192.168.1.8:/var/lib/media/music/mp3 — mounted by the sidecar (nfsvers=4.1)
-ClickHouse       http://clickhouse.data:8123, table music.scrobbles — used by chat-server
+ClickHouse       on mjolnir (192.168.1.8, outside k8s; HTTP 8123, native 9000→19000). Reached in-cluster via the selector-less Service
+                 `clickhouse.data:8123` → endpoints 192.168.1.8. Table music.scrobbles — used by chat-server. Managed by systemd; memory caps (raised 2026-12-16 after
+                 Code 241 MEMORY_LIMIT_EXCEEDED on Stats + cgroup OOM-kills): `max_server_memory_usage` 3 GiB in
+                 /etc/clickhouse-server/config.d/pv.xml, `MemoryMax=3584M` in /etc/systemd/system/clickhouse-server.service.d/limits.conf.
+                 mjolnir (6.7 GiB RAM) is shared with MinIO, Postgres and a desktop session
 External APIs    LRCLIB (browser + sidecar), MusicBrainz/CAA (browser + sidecar),
                  Wikipedia (browser), Deezer (browser via proxy), Discogs (chat-server),
                  LLM provider (chat-server; DeepSeek in prod)
@@ -281,7 +285,7 @@ Track edits: `saveTrackTags(diskArtist, diskAlbum, albumPath, <file basename>, {
 - `stores/player.js` → `api/scrobbles.js scrobble(track)` → `POST /chat-api/scrobbles {artist, album, track}` → chat-server lowercases them and inserts `{ts (server time), artist, album, track, username}` into ClickHouse `music.scrobbles` (HTTP interface, `JSONEachRow`).
 - **Per user**: every `/scrobbles*` call and `/chat` needs `authHeaders()` (401 otherwise); `username` comes from gonic `getUser`, and recent plays, Stats and the `scrobble_stats` LLM tool only ever read that user's rows.
 - `RecentPlays.vue` (sidebar, collapsible, collapsed by default; not persisted): `getRecentScrobbles(5)` every 30 s (`GET /chat-api/scrobbles?limit=5`, newest first) showing track / artist / album / "Xm ago". Only the album is a button: `findLibraryAlbum({artist, album})` (search3 on the album name; exact name + artist match, else exact name only; memoized per session, failures not cached) → `album-detail`, or "not in library" (carried across polls). The `nowplaying` styling never triggers — the API does not return that field.
-- `Stats.vue` (`/stats`, desktop nav only): plays-per-year bar chart (click a bar to filter by that year), plays-per-month (12 bars, selected year or all time), top artists/albums/tracks (50) for the selected year. All via `GET /chat-api/scrobbles/stats?by=artist|album|track|year|month[&year][&artist][&limit]` (limit 1–200, fixed SQL shapes, values bound as ClickHouse query params).
+- `Stats.vue` (`/stats`, desktop nav only): a header year dropdown (All time + years with plays; selection kept in the URL as `?year=`, bad values ignored) and a plays-per-year bar chart (click a bar to select that year, click again to clear; same `year` ref as the dropdown), plays-per-month (12 bars, selected year or all time), top artists/albums/tracks (50) for the selected year. All via `GET /chat-api/scrobbles/stats?by=artist|album|track|year|month[&year][&artist][&limit]` (limit 1–200, fixed SQL shapes, values bound as ClickHouse query params).
 
 ---
 
@@ -386,7 +390,7 @@ Loads `ATTIC_URL` (default the live site), single instance, external links → d
   3. `build-chat-server` — same, path filter `chat-server/`. Editing only `k8s/chat-server.yaml` skips the job → apply by hand.
 - **Images**: frontend = node:22 build → `nginx:alpine` with `nginx.conf` (`index.html` and `manifest.webmanifest` no-cache; SPA fallback; gzip). Sidecar = golang:1.22 build → `debian:bookworm-slim` **with ffmpeg**. chat-server = node:22-slim `npm ci --omit=dev`.
 - **Resilience** (added 2026-12-01 after a single node going NotReady took the site down with a Cloudflare 502): `attic-music` runs **2 replicas** spread across nodes (`topologySpreadConstraints` on hostname, `ScheduleAnyway`), has a readiness probe on `/` and a `PodDisruptionBudget` (`minAvailable: 1`). `cloudflared` is scaled to 2 replicas by hand (its manifest is not in this repo). All three deployments here tolerate `node.kubernetes.io/unreachable` and `not-ready` for **30 s** instead of the default 300 s, so pods on a dead node reschedule quickly. `deployment.yaml` is applied by hand (CI only does `set image`).
-- **k8s** (ns `webapps`): `attic-music` (2 replicas, `imagePullPolicy: Always`, no init container). `artist-images` (ConfigMap `LOG_REQUESTS=false`; init container fails if the NFS mount is empty; static PV/PVC `artist-images-music` with `nfsvers=4.1` — on 4.2 id3v2 saves hang in an async server-side COPY). `chat-server` (`strategy: Recreate` because of the RWO PVC `chat-server-data` 10Mi; env from `chat-server-secret`; `CLICKHOUSE_URL=http://clickhouse.data:8123`).
+- **k8s** (ns `webapps`): `attic-music` (2 replicas, `imagePullPolicy: Always`, no init container). `artist-images` (ConfigMap `LOG_REQUESTS=false`; init container fails if the NFS mount is empty; static PV/PVC `artist-images-music` with `nfsvers=4.1` — on 4.2 id3v2 saves hang in an async server-side COPY). `chat-server` (`strategy: Recreate` because of the RWO PVC `chat-server-data` 10Mi; env from `chat-server-secret`; `CLICKHOUSE_URL=http://clickhouse.data:8123` — a selector-less Service in ns `data` that points at ClickHouse on mjolnir, 192.168.1.8; ClickHouse is no longer a pod).
 - `k8s/chat-server-secret.example.yaml` is a template — but it currently contains what looks like a real gonic password and a DeepSeek key placeholder; never commit a filled copy.
 - PWA: `manifest.webmanifest` (standalone, dark theme colour), `sw.js` registers but does nothing (no offline cache).
 

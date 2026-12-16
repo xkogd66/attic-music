@@ -3,7 +3,19 @@
 
     <div class="px-4 md:px-6 py-3 md:py-6 border-b border-stone-200 bg-white flex-shrink-0">
       <h1 class="font-serif text-3xl font-semibold">Stats</h1>
-      <p class="text-sm text-stone-500 mt-1">{{ totalPlays.toLocaleString() }} plays</p>
+      <div class="flex items-center justify-between gap-3 mt-1">
+        <p class="text-sm text-stone-500">
+          {{ year === null ? totalPlays.toLocaleString() : (years.find(y => y.year === year)?.plays ?? 0).toLocaleString() }} plays
+        </p>
+        <select
+          v-model="year"
+          aria-label="Year"
+          class="text-sm border border-stone-200 rounded-full px-3 py-1 bg-white text-stone-700 focus:outline-none focus:border-amber-700"
+        >
+          <option :value="null">All time</option>
+          <option v-for="y in years" :key="y.year" :value="y.year">{{ y.year }}</option>
+        </select>
+      </div>
     </div>
 
     <div class="flex-1 overflow-y-auto px-4 md:px-6 py-4 pb-40 md:pb-24 space-y-4">
@@ -19,11 +31,6 @@
           :selected="year"
           @select="y => (year = year === y ? null : y)"
         />
-        <button
-          class="mt-3 text-xs border rounded-full px-3 py-1 transition-colors"
-          :class="year === null ? 'border-amber-700 text-amber-700' : 'border-stone-200 text-stone-600 hover:border-amber-700'"
-          @click="year = null"
-        >All time</button>
       </section>
 
       <!-- PLAYS PER MONTH (selected year, or all years combined) -->
@@ -78,13 +85,18 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { getScrobbleStats } from '../api/scrobbles'
+import { useRoute, useRouter } from 'vue-router'
 import BarChart from '../components/BarChart.vue'
+
+const route  = useRoute()
+const router = useRouter()
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const years   = ref([])
 const months  = ref([])
-const year    = ref(null)
+// selected year, kept in the URL (?year=2025); null = all time
+const year    = ref(Number(route.query.year) || null)
 const by      = ref('artist')
 const rows    = ref([])
 const loading = ref(false)
@@ -125,11 +137,16 @@ async function loadMonths() {
 }
 
 watch(by, loadTop)
-watch(year, () => { loadTop(); loadMonths() })
+watch(year, () => {
+  router.replace({ query: { ...route.query, year: year.value ?? undefined } })
+  loadTop(); loadMonths()
+})
 
 onMounted(async () => {
   try {
     years.value = await getScrobbleStats({ by: 'year', limit: 200 })
+    // ignore a ?year= that has no plays
+    if (year.value !== null && !years.value.some(y => y.year === year.value)) year.value = null
   } catch (e) {
     error.value = e.message
   }
