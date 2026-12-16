@@ -21,7 +21,7 @@
     <div class="flex-1 overflow-y-auto pb-40 md:pb-6">
       <!-- Album of the day: shown on every Home visit until today's album has been played on this device. -->
       <div v-if="aotd" class="min-h-full flex items-center justify-center px-4 py-6 md:px-8">
-        <section aria-label="Album of the day" class="w-full max-w-[960px] flex flex-col md:flex-row gap-7 bg-white border border-stone-200 rounded-2xl p-6">
+        <section aria-label="Album of the day" class="w-fit max-w-[960px] flex flex-col md:flex-row gap-7 bg-white border border-stone-200 rounded-2xl p-6">
           <div class="w-56 h-56 flex-shrink-0 bg-amber-50 rounded-xl overflow-hidden relative">
             <div class="w-full h-full flex items-center justify-center text-5xl">💿</div>
             <img :src="albumCover(aotd)" :alt="aotd.name" class="absolute inset-0 w-full h-full object-cover" @error="e => onAlbumCoverError(e, aotd)" />
