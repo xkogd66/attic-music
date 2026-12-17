@@ -40,6 +40,15 @@ export async function fetchStyle(artist, album) {
   return body.style
 }
 
+// Hand-entered rating (0–5), admin only; replaces whatever is stored.
+export async function setRating(artist, album, rating) {
+  const qs = new URLSearchParams({ artist, album, rating })
+  const res = await fetch(`/chat-api/ratings?${qs}`, { method: 'POST', headers: authHeaders() })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `rating request failed (${res.status})`)
+  return body
+}
+
 // Fetches from Discogs only if the album isn't stored yet (or force is set).
 export async function fetchRating(artist, album, force = false) {
   const qs = new URLSearchParams({ artist, album, ...(force ? { force: '1' } : {}) })

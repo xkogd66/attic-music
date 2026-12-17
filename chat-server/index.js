@@ -200,9 +200,13 @@ async function fetchDiscogsRating(artist, album) {
 // A null rating is stored too: "Discogs has no votes" is also fetched once.
 async function getRating(artist, album, force = false) {
   const key = ratingKey(artist, album);
-  if (!force && ratings[key]) return ratings[key];
+  if (ratings[key] && (!force || ratings[key].manual)) return ratings[key]; // a hand-entered rating beats Discogs, even forced
   if (!DISCOGS_TOKEN) throw new Error("DISCOGS_TOKEN is not set");
   const r = { artist, album, ...(await fetchDiscogsRating(artist, album)), fetchedAt: new Date().toISOString() };
+  return saveRating(key, r);
+}
+
+function saveRating(key, r) {
   ratings[key] = r;
   writeFileSync(`${RATINGS_FILE}.tmp`, JSON.stringify(ratings));
   renameSync(`${RATINGS_FILE}.tmp`, RATINGS_FILE);
@@ -740,6 +744,12 @@ const server = createServer(async (req, res) => {
       const artist = url.searchParams.get("artist");
       const album = url.searchParams.get("album");
       if (!artist || !album) return json(400, { error: "artist and album are required" });
+      const manual = url.searchParams.get("rating");
+      if (manual !== null) { // hand-entered rating: stored like a fetched one, `manual` marks it; Discogs fetches never overwrite it
+        const n = Number(manual);
+        if (manual === "" || !(n >= 0 && n <= 5)) return json(400, { error: "rating must be a number from 0 to 5" });
+        return json(200, saveRating(ratingKey(artist, album), { artist, album, rating: Math.round(n * 100) / 100, votes: 0, releases: [], manual: true, fetchedAt: new Date().toISOString() }));
+      }
       getRating(artist, album, url.searchParams.get("force") === "1").then((r) => json(200, r), upstreamError);
       return;
     }

@@ -317,6 +317,10 @@
                   @mousedown.prevent="tagEdits.genre = g; showTagGenreList = false">{{ g }}</button>
               </div>
             </div>
+            <div>
+              <label class="block text-xs uppercase tracking-widest text-stone-600 mb-1.5">Rating (0–5)</label>
+              <input v-model="tagEdits.rating" type="text" inputmode="decimal" maxlength="4" class="w-full border-b border-stone-300 py-1 text-sm bg-transparent outline-none focus:border-amber-700 transition-colors" placeholder="e.g. 4.2" />
+            </div>
           </div>
           <div class="px-6 py-4 border-t border-stone-200 flex justify-end items-center gap-3">
             <span v-if="tagSaveError" class="text-xs text-red-500 mr-auto">{{ tagSaveError }}</span>
@@ -408,11 +412,14 @@ import { useCoverSearch } from '../composables/useCoverSearch'
 import TrackItem from '../components/TrackItem.vue'
 import AlbumRating from '../components/AlbumRating.vue'
 import { useConfigStore } from '../stores/config'
+import { useRatingsStore } from '../stores/ratings'
+import { setRating } from '../api/chat'
 
 const route  = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
 const config = useConfigStore()
+const ratings = useRatingsStore()
 
 
 const loading        = ref(false)
@@ -461,7 +468,7 @@ const tagsVersion  = ref(0)
 
 const editTagsOpen     = ref(false)
 const showTagGenreList = ref(false)
-const tagEdits = reactive({ title: '', artist: '', albumArtist: '', year: '', genre: '' })
+const tagEdits = reactive({ title: '', artist: '', albumArtist: '', year: '', genre: '', rating: '' })
 const tagSaving    = ref(false)
 const tagSaveError = ref('')
 
@@ -521,6 +528,7 @@ function openTagEditor() {
   tagEdits.albumArtist = albumTags.value.albumArtist || currentAlbum.value.albumArtist || currentAlbum.value.artist || ''
   tagEdits.year        = displayYear.value ? String(displayYear.value) : ''
   tagEdits.genre       = displayGenre.value || ''
+  tagEdits.rating      = ratings.of(currentAlbum.value)?.rating?.toFixed(1) ?? ''
   tagSaveError.value = ''
   showTagGenreList.value = false
   editTagsOpen.value = true
@@ -544,6 +552,18 @@ async function saveTagEdits() {
 
   tagSaveError.value = ''
   tagSaving.value = true
+  const rating = tagEdits.rating.trim().replace(',', '.')
+  const oldRating = ratings.of(al)?.rating?.toFixed(1) ?? ''
+  if (rating && rating !== oldRating) {
+    try {
+      await setRating(al.albumArtist || al.artist, al.name, rating)
+      await ratings.load(true)
+    } catch (e) {
+      tagSaveError.value = 'Rating failed — ' + (e?.message || 'server unreachable')
+      tagSaving.value = false
+      return
+    }
+  }
   try {
     await saveAlbumTags(diskArtist, diskAlbum, albumPath.value, {
       title:       title       || undefined,

@@ -1,7 +1,8 @@
 <template>
   <!-- detail header: rating line (font set by the parent) -->
   <div v-if="full && album" class="flex items-center gap-2 flex-wrap">
-    <a v-if="r?.rating" :href="r.url" target="_blank" rel="noopener" class="hover:text-amber-700 transition-colors" :title="title">
+    <span v-if="r?.manual" class="text-amber-700">★ {{ r.rating.toFixed(1) }} <span class="text-stone-500">· your rating</span></span>
+    <a v-else-if="r?.rating" :href="r.url" target="_blank" rel="noopener" class="hover:text-amber-700 transition-colors" :title="title">
       <span class="text-amber-700">★ {{ r.rating.toFixed(1) }}</span> · {{ r.votes.toLocaleString() }} votes on Discogs
     </a>
     <span v-else-if="r" class="text-stone-500" :title="r.matched">No ratings on Discogs</span>
