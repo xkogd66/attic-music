@@ -4,19 +4,18 @@
     :class="{ 'text-amber-700': isPlaying }"
     @click="emit('play')"
   >
-    <div class="text-xs text-stone-600 text-center">
+    <div class="relative text-xs text-stone-600 text-center">
       <input
         v-if="selectable"
         type="checkbox"
         class="accent-amber-700 cursor-pointer"
-        :class="selected ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'"
+        :class="selected ? '' : 'absolute inset-0 m-auto opacity-0 group-hover:opacity-100 focus:opacity-100'"
         :checked="selected"
         title="Select for download"
         @click.stop
         @change="emit('select', track)"
       />
-      <span v-else-if="isPlaying">♪</span>
-      <span v-else>{{ removable ? index + 1 : (track.track || index + 1) }}</span>
+      <span v-if="!(selectable && selected)" :class="selectable && 'group-hover:invisible group-focus-within:invisible'">{{ isPlaying ? '♪' : removable ? index + 1 : (track.track || index + 1) }}</span>
     </div>
     <div class="min-w-0">
       <div class="truncate font-medium text-sm">{{ track.title }}</div>

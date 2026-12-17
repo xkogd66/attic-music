@@ -224,7 +224,7 @@ Internal `view` state: `grid` / `artist`, driven by the routes `artists` / `arti
 List grid (cover via gonic `coverUrl(pl.coverArt)`), "+ New" (create, then refresh both the view list and the store), detail with Play / Queue / Download (selected or all) / Delete (`confirm()`), `TrackItem removable` → `updatePlaylist(songIndexesToRemove)` then splice locally. Route `/playlists/:id` only resolves playlists already in the list.
 
 ### 6.7 `TrackItem.vue`
-Grid `28px 1fr [1fr md] 44px 56px`. # column = checkbox when `selectable` (hover-revealed), ♪ when playing, else track number (playlist index when `removable`). Optional edit-tags button (`editable` → emits `edit`). `+` menu: playlists (store `load()` on every open) → `addTrack`; Add to queue; Download; Remove from playlist (`removable`). Click row → emits `play`.
+Grid `28px 1fr [1fr md] 44px 56px`. # column = ♪ when playing, else track number; when `selectable` the checkbox overlays it on hover/focus and replaces it once ticked (playlist index when `removable`). Optional edit-tags button (`editable` → emits `edit`). `+` menu: playlists (store `load()` on every open) → `addTrack`; Add to queue; Download; Remove from playlist (`removable`). Click row → emits `play`.
 
 ---
 
