@@ -91,8 +91,8 @@ Use this to find code without searching.
 
 ### 3.1 Boot and auth
 1. `main.js` mounts `App.vue` with Pinia + router. (Line 1 is a stale "force rebuild" comment.)
-2. `App.vue` `onMounted`: `config.load()` → `autoLogin()` → `ready = true`. Nothing renders before `ready`.
-3. `config.load()` fetches `/config.json` (written by CI: `server`, `username`) and deletes the legacy `localStorage.attic_cfg`.
+2. `App.vue` `onMounted`: if `localStorage['attic-config']` exists, `ready = true` straight away (first paint from cache) → `config.load()` → `autoLogin()` → `ready = true`. Nothing renders before `ready`, so with no cache the first load waits on `/config.json`.
+3. `config.load()` applies the cached `attic-config` copy first, then fetches `/config.json` (written by CI: `server`, `username`), applies that and saves it to `attic-config` (stale-while-revalidate — same pattern as Home's `attic-home`), and deletes the legacy `localStorage.attic_cfg`.
 4. **Credentials are memory-only** (`config` store: `server`, `username`, `password`, `isAdmin`, `loggedIn`). Every reload/new tab re-logs in.
 5. `Login.vue` asks only for username and password; the server is always `config.json`'s `server`. `login()` sets config, runs gonic `getUser()` (proves the credentials and returns `adminRole`), then `saveSession(adminRole)` (`isAdmin`, `loggedIn = true`) and pushes `/`. Failure → message.
 6. `router.beforeEach`: anything but `login` redirects to `login` while `!loggedIn`; `/tools` redirects to `/home` unless `isAdmin`.
@@ -113,7 +113,7 @@ Use this to find code without searching.
 ### 3.3 Stores (Pinia, all setup-style)
 | Store | State | Persistence |
 |---|---|---|
-| `config` | server, username, password, isAdmin, loggedIn | none (memory) |
+| `config` | server, username, password, isAdmin, loggedIn | `attic-config` (cached `/config.json`, not credentials) |
 | `player` | queue, currentIndex, currentTrack, isPlaying, shuffle, repeat, currentTime, duration, volume | `attic_volume` only |
 | `playlist` | playlists (for TrackItem's + menu) | none; `load()` refetches every time the menu opens |
 | `filters` | genre, year, scope, opts `{scope, genres, years}`, yearsExpanded | none |
@@ -131,6 +131,7 @@ Use this to find code without searching.
 | `attic_tags_<albumId>` | `saveTagEdits` in Albums.vue | JSON overrides: `title`, `artist`, `albumArtist`, `year`, `genre`, `_diskArtist`, `_diskAlbum` |
 | `attic_genre_<albumId>` | **nothing writes it any more** | legacy genre override, still read as a fallback by `displayGenre` |
 | `attic_lyrics_<trackId>` | `api/lyrics.js` | manual lyrics text |
+| `attic-config` | config store `load()` | last `/config.json` (`server`, `username`, …) — read on boot before the refetch |
 | `attic_cfg` | nothing | legacy plaintext creds — deleted on every boot |
 
 ---

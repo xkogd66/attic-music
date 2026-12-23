@@ -1,3 +1,18 @@
+## Always TL;DR
+
+Answer in the fewest words that are correct. No preamble, no summary of what
+you did, no closing offers, no restating the question, no recapping files.
+One short paragraph or a short list — not both.
+
+Long-form only when the user asks for it: "explain", "why", "in detail",
+"walk me through". A question about a config or a fact gets the answer, not the
+reasoning behind it.
+
+If a change needs caveats, one line. Not a section.
+
+---
+
+
 # Project rules
 
 These are binding. Where they conflict with a general instinct to be helpful,

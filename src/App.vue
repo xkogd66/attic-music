@@ -83,6 +83,9 @@ async function autoLogin() {
 }
 
 onMounted(async () => {
+  // Paint from the cached config instead of waiting on /config.json; no cache
+  // yet (first ever load) still blocks, since the server URL has to be known.
+  if (localStorage.getItem('attic-config')) ready.value = true
   await config.load()
   await autoLogin()
   ready.value = true

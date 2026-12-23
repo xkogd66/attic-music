@@ -51,12 +51,18 @@ ClusterIP services.
 
 1. `index.html` → `src/main.js`: `createApp(App)`, installs Pinia and the
    router, mounts.
-2. `App.vue` on mount calls `config.load()`:
-   - fetches `/config.json` (server-provisioned: `server`, `username`,
-     `lastfmUser`, `lastfmKey`, `turnstileSiteKey`) — baked into the Docker
-     image by CI,
+2. `App.vue` on mount calls `config.load()` and only then flips `ready` (which
+   gates the whole tree) — so the fetch below is on the critical path:
+   - applies the previous `/config.json` from `localStorage['attic-config']`
+     first (stale-while-revalidate), then fetches `/config.json`
+     (server-provisioned: `server`, `username`, `lastfmUser`, `lastfmKey`,
+     `turnstileSiteKey`) — baked into the Docker image by CI — applies it and
+     saves it back to `attic-config`,
    - deletes `localStorage.attic_cfg` (a plaintext password key an *older*
      build used — deliberate cleanup).
+   `ready` is set early from a cached `attic-config` so return visits paint
+   without waiting on the request; the first ever load still waits for it,
+   since the server URL has to be known.
 3. **Credentials live in memory only.** `loggedIn` starts false; until login,
    `App.vue` renders *only* the Login view (nothing behind it can mount or
    fetch), and the router guard redirects every non-`/login` route to

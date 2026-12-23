@@ -78,6 +78,10 @@
             :class="sort === s.id ? 'border-amber-700 text-amber-700 bg-amber-50' : 'border-stone-200 text-stone-600'"
             @click="sort = s.id"
           >{{ s.label }}</button>
+          <button
+            class="text-xs border px-2.5 py-1.5 rounded transition-all border-stone-200 text-stone-600"
+            @click="router.push('/aotd')"
+          >aotd</button>
         </div>
       </div>
       <div class="flex-1 min-h-0 overflow-y-auto pb-40 md:pb-24">
