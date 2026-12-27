@@ -91,8 +91,25 @@
 
         <!-- MOBILE SORT -->
         <div class="flex gap-1.5 mt-2">
+          <label
+            class="relative text-xs border rounded transition-all"
+            :class="sort === 'az' ? 'border-amber-700 text-amber-700 bg-amber-50' : 'border-stone-200 text-stone-600'"
+          >
+            <span class="pointer-events-none flex items-center gap-1 px-2.5 py-1.5">
+              {{ letter ? letter.toUpperCase() : 'A–Z' }}<span aria-hidden="true">▾</span>
+            </span>
+            <select
+              v-model="letter"
+              aria-label="Filter artists by letter"
+              class="absolute inset-0 w-full h-full appearance-none opacity-0 cursor-pointer"
+              @change="sort = 'az'"
+            >
+              <option value="">A–Z</option>
+              <option v-for="l in LETTERS" :key="l" :value="l">{{ l.toUpperCase() }}</option>
+            </select>
+          </label>
           <button
-            v-for="s in SORTS" :key="s.id"
+            v-for="s in SORTS.filter(s => s.id !== 'az')" :key="s.id"
             class="text-xs border px-2.5 py-1.5 rounded transition-all"
             :class="sort === s.id ? 'border-amber-700 text-amber-700 bg-amber-50' : 'border-stone-200 text-stone-600'"
             @click="sort = s.id"
@@ -397,6 +414,7 @@ const SORTS = [
   { id: 'random', label: 'Discover' },
 ]
 const sort        = ref('az')
+const letter      = ref('')   // A–Z dropdown: '' = all, else a LETTERS entry
 const addedOrder  = ref([])   // artist ids, newest-album order
 const randomOrder = ref({})   // artist id -> sort key, re-rolled when Discover is picked
 
@@ -423,6 +441,7 @@ const mobileArtists = computed(() => {
     const o = randomOrder.value
     return [...list].sort((a, b) => (o[a.id] ?? 0) - (o[b.id] ?? 0))
   }
+  if (letter.value) list = list.filter(a => getArtistLetter(a.name) === letter.value)
   return list   // artistIndex is already alphabetical
 })
 

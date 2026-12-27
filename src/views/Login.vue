@@ -70,7 +70,7 @@ async function login() {
     if (canRemember && remember.value) {
       await window.attic.saveCredentials({ server: config.server, username: config.username, password: config.password })
     }
-    router.push('/aotd')
+    router.push('/home')
   } catch(e) {
     error.value = 'Could not connect — check URL and credentials.'
   } finally {

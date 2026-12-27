@@ -78,7 +78,7 @@ async function autoLogin() {
     const user = await getUser()
     config.saveSession(user.adminRole)
     await router.isReady() // the first navigation may already have bounced to /login
-    if (router.currentRoute.value.name === 'login') router.replace('/home')
+    if (router.currentRoute.value.name === 'login') router.replace('/aotd')
   } catch (_) {}
 }
 
