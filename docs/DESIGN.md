@@ -204,7 +204,8 @@ Internal `view` state: `grid` / `artist`, driven by the routes `artists` / `arti
 - **Artist detail**: avatar button (opens avatar search), album grid split by `artistId`: **main albums** (album's `artistId` = this artist; fallback compares names) vs **"also appears on…"** (everything else). Both sorted by year then name. Cards show year · tracks · genre and the rating.
 
 ### 6.3 Albums (`views/Albums.vue`)
-- Mount: `filters.setScope('albums')`, `loadRecent()` (newest 20 + random 20, desktop carousels), `loadAlbums()`; if the route has `:id`, `openAlbumById` runs first, without waiting for the list.
+- Mount: `filters.setScope('albums')`, then either: the route has `:id` → **only** `openAlbumById` (no list or carousel fetch, so an album link never waits on, or flashes, the grid); or `loadRecent()` (newest 20 + random 20, desktop carousels) + `loadAlbums()`. Going back from a directly-opened album to `/albums` (the `route.params.id` watcher) loads both then, if the list is still empty.
+- Grid vs detail is chosen by the **route** (`route.params.id`), not by `currentAlbum`: the detail shows "Loading…" until `getAlbum` returns, and "Couldn't load this album." if it fails (`currentAlbum` still null). The grid's "No albums found" also appears when its `getAlbumList2` page fails — there is no separate error state there.
 - Paging: `getAlbumPage(100, offset, sort)`; IntersectionObserver on a sentinel; `fillUntilOffscreen()` keeps paging while the sentinel is visible. `random` loads one page then sets `allLoaded` (ponytail).
 - Mobile sort chips ids **are** `getAlbumList2` types (`alphabeticalByName` / `newest` / `random`); changing sort publishes empty filter lists and re-pages.
 - **Filters**: options and matching come from `album.genre` / `album.year` of the **paged-in albums only**. A filter matching nothing loaded yet keeps paging. Mobile has its own `<select>`s; desktop uses the sidebar.

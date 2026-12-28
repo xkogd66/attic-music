@@ -2,7 +2,7 @@
   <div class="flex flex-col flex-1 min-h-0 overflow-hidden">
 
     <!-- ALBUM LIST -->
-    <template v-if="!currentAlbum">
+    <template v-if="!route.params.id">
       <div class="px-4 md:px-6 py-3 md:py-6 border-b border-stone-200 bg-white flex-shrink-0">
         <div class="flex items-baseline gap-3 flex-wrap mb-3">
           <h1 class="font-serif hidden md:block text-3xl font-semibold">Albums</h1>
@@ -217,6 +217,7 @@
       </div>
       <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-40 md:pb-24">
         <div v-if="loading" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
+        <div v-else-if="!currentAlbum" class="flex items-center justify-center py-24 text-stone-600 text-sm">Couldn't load this album.</div>
         <div v-else>
           <div class="flex gap-4 mb-4">
             <div class="w-28 h-28 flex-shrink-0 bg-amber-50 overflow-hidden rounded-lg shadow-md relative group/cover">
@@ -836,8 +837,8 @@ function closeAlbum() {
 onMounted(async () => {
   // The sidebar's filters apply to this page (App.vue sets the scope too).
   filters.setScope('albums')
-  // Open a linked album first; don't make it wait for the list.
-  if (route.params.id) openAlbumById(route.params.id)
+  // An album link opens only the album; the grid loads when you go back to it.
+  if (route.params.id) { openAlbumById(route.params.id); return }
   loadRecent()
   await loadAlbums()
 })
@@ -906,6 +907,7 @@ async function openCoverSearch() {
 watch(() => route.params.id, (id) => {
   if (!id) {
     currentAlbum.value = null
+    if (!albums.value.length) { loadRecent(); loadAlbums() }
   } else {
     const album = albums.value.find(a => a.id === id)
     if (album) openAlbum(album)
