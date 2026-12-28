@@ -145,6 +145,7 @@
         <!-- ALL ALBUMS GRID — mobile shows 4 up, desktop keeps its auto-fill grid -->
         <div class="px-4 py-4">
           <div v-if="loadingMore && !albums.length" class="flex items-center justify-center py-24 text-stone-600 text-sm">Loading…</div>
+          <div v-else-if="loadError && !albums.length" class="flex items-center justify-center py-24 text-stone-600 text-sm">Couldn't load albums.</div>
           <div v-else-if="!albums.length" class="flex flex-col items-center justify-center py-24 text-stone-600 gap-2">
             <span class="text-4xl">💿</span>
             <span class="font-serif text-lg">No albums found</span>
@@ -703,6 +704,7 @@ const allLoaded  = ref(false)
 // Paging has its own flag: `loading` is also owned by the album-detail view,
 // and sharing it made sentinel hits get dropped while an album was opening.
 const loadingMore = ref(false)
+const loadError  = ref(false)
 const pageSize   = 100
 let   pageOffset = 0
 let   observer   = null
@@ -733,6 +735,7 @@ async function loadRecent() {
 async function loadAlbums() {
   albums.value = []
   allLoaded.value = false
+  loadError.value = false
   pageOffset = 0
   await loadMore()
 }
@@ -754,6 +757,8 @@ async function loadMore() {
     // repeat albums — take one page and stop. Raise pageSize if one page is too few.
     if (sort.value === 'random' || page.length < pageSize) allLoaded.value = true
     else pageOffset += pageSize
+  } catch {
+    loadError.value = true
   } finally {
     loadingMore.value = false
   }
@@ -785,6 +790,7 @@ watch(sentinel, el => {
 })
 
 async function openAlbum(album) {
+  currentAlbum.value = null
   loading.value = true
   albumDetailCoverState.value = 'loading'
   showLocation.value = false
@@ -848,6 +854,7 @@ onUnmounted(() => {
 })
 
 async function openAlbumById(id) {
+  currentAlbum.value = null
   loading.value = true
   albumDetailCoverState.value = 'loading'
   showLocation.value = false
