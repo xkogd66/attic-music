@@ -17,6 +17,14 @@
         <Sun v-if="ui.dark" :size="18" />
         <Moon v-else :size="18" />
       </button>
+      <button
+        type="button"
+        class="p-1 text-stone-600 hover:text-amber-700 transition-colors"
+        title="Sign out"
+        @click="logout"
+      >
+        <LogOut :size="18" />
+      </button>
     </div>
     <div class="flex-1 overflow-y-auto pb-40 md:pb-6">
       <!-- Album of the day: shown on every Home visit until today's album has been played on this device. -->
@@ -197,7 +205,7 @@ import AlbumRating from '../components/AlbumRating.vue'
 import { useUiStore } from '../stores/ui'
 import { useConfigStore } from '../stores/config'
 import { usePlayerStore } from '../stores/player'
-import { Sun, Moon, Play, Dices } from 'lucide-vue-next'
+import { Sun, Moon, Play, Dices, LogOut } from 'lucide-vue-next'
 
 const ui     = useUiStore()
 const config = useConfigStore()
@@ -210,6 +218,13 @@ const recentArtists   = ref([])
 const recentAlbums    = ref([])
 const discoverArtists = ref([])
 const discoverAlbums  = ref([])
+
+// Same order as SideBar.vue logout: leave the route before flipping loggedIn.
+async function logout() {
+  player.stop()
+  await router.push('/login')
+  config.logout()
+}
 
 function goToArtist(artist) {
   router.push({ name: 'artist-detail', params: { id: artist.id } })
