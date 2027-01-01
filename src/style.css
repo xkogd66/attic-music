@@ -51,3 +51,5 @@ img {
   --color-amber-700: oklch(80% 0.140 70);
   --color-amber-800: oklch(86% 0.110 80);
 }
+/* The logo is black on white: flip it in dark mode. */
+.dark img[src$="logo.png"] { filter: invert(1); }
