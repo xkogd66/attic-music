@@ -1,7 +1,11 @@
 <template>
   <div class="flex flex-col h-full overflow-hidden">
     <div class="px-4 py-3 border-b border-stone-200 bg-white flex-shrink-0 md:hidden flex items-center gap-2">
-      <img src="/logo.png" alt="" class="w-6 h-6" style="border:0" />
+      <!-- Tap toggles the logo and the deployed commit SHA. -->
+      <button type="button" class="h-6 flex-shrink-0" @click="showVersion = !showVersion">
+        <span v-if="showVersion" class="text-xs font-mono text-stone-600">{{ config.version || 'dev' }}</span>
+        <img v-else src="/logo.png" alt="attic player" class="w-6 h-6" style="border:0" />
+      </button>
       <span class="font-serif text-lg font-semibold">attic music</span>
       <!-- Who is logged in (gonic username); admin gets a suffix. -->
       <span
@@ -210,6 +214,8 @@ import { Sun, Moon, Play, Dices, LogOut } from 'lucide-vue-next'
 const ui     = useUiStore()
 const config = useConfigStore()
 const player = usePlayerStore()
+// Mobile top-bar logo swapped for the commit SHA. Not persisted.
+const showVersion = ref(false)
 
 const router = useRouter()
 
