@@ -7,6 +7,7 @@ export const useConfigStore = defineStore('config', () => {
   const password   = ref('')
   const isAdmin    = ref(false)
   const loggedIn   = ref(false)
+  const version    = ref('')   // short commit SHA, written into config.json by CI
 
   // /config.json is static (baked into the image by CI), so the last copy is
   // reused on first paint and refreshed behind it — same stale-while-revalidate
@@ -29,6 +30,7 @@ export const useConfigStore = defineStore('config', () => {
       const cfg = await res.json()
       if (cfg.server)     server.value     = cfg.server
       if (cfg.username)   username.value   = cfg.username
+      if (cfg.version)    version.value    = cfg.version
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)) } catch(e) {}
     } catch(e) {}
 
@@ -54,5 +56,5 @@ export const useConfigStore = defineStore('config', () => {
     localStorage.removeItem('attic-session')
   }
 
-  return { server, username, password, isAdmin, loggedIn, load, saveSession, logout }
+  return { server, username, password, isAdmin, loggedIn, version, load, saveSession, logout }
 })

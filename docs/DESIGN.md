@@ -148,7 +148,7 @@ Use this to find code without searching.
 
 ### 4.2 Desktop (`md` ≥ 768px)
 - `App.vue`: `SideBar` (unless `ui.hideSidebar`) + `<main><RouterView/></main>`, then `<Player/>`. In mini-player mode (`ui.minimal`) neither layout wrapper renders; only `Player` → `MiniWindow`.
-- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): `/logo.png` (no text title; server URL tooltip) + collapse button → sign out · current user · (right-aligned) dark toggle · rescan (admin only) · mini-player → Library nav, under a collapsible "Library ›" header (local `navOpen`, open by default, not persisted) (**Home, Artists, Albums, Playlists, Stats, Album of the day, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → pinned to the bottom (`mt-auto`): `RecentPlays` → search field with **✨ Ask** button (results dropdown opens upward). No footer. Collapsed strip shows nav icons only.
+- `SideBar.vue` (`w-56`, collapsible to a `w-14` icon strip via a local, unpersisted `collapsed` ref): `/logo.png` (no text title; server URL tooltip; click toggles it with `config.version`, the deployed short commit SHA, `dev` when absent — local `showVersion`, not persisted) + collapse button → sign out · current user · (right-aligned) dark toggle · rescan (admin only) · mini-player → Library nav, under a collapsible "Library ›" header (local `navOpen`, open by default, not persisted) (**Home, Artists, Albums, Playlists, Stats, Album of the day, Tools**) → `LibraryFilters` (only when `App.vue` passes `showFilters`, i.e. route is artists/artist-detail/albums/album-detail) → pinned to the bottom (`mt-auto`): `RecentPlays` → search field with **✨ Ask** button (results dropdown opens upward). No footer. Collapsed strip shows nav icons only.
 - Sidebar search: 300 ms debounce → `search()`; dropdown of artists/albums/tracks; track click plays that single song; outside click closes.
 - Layout rules (enforced by convention): sections `px-4` with `px-2` inside (one 24 px text edge), no divider lines, headings `text-xs font-medium uppercase tracking-widest text-stone-600`.
 
@@ -395,7 +395,7 @@ Loads `ATTIC_URL` (default the live site), single instance, external links → d
 ## 14. Deployment
 
 - **CI** (`.github/workflows/deploy.yaml`, on push to `main`):
-  1. `build-attic-music` — writes `public/config.json` (`server`, `username`), builds/pushes `:latest` + `:<sha>`, then `kubectl set image deployment/attic-music attic=…:<sha>` + rollout status (immutable tag, not a restart).
+  1. `build-attic-music` — writes `public/config.json` (`server`, `username`, `version` = 7-char commit SHA), builds/pushes `:latest` + `:<sha>`, then `kubectl set image deployment/attic-music attic=…:<sha>` + rollout status (immutable tag, not a restart).
   2. `build-artist-images` — only if `git diff HEAD~1 HEAD` touches `artist-images/`: build, push, `kubectl apply -f k8s/artist-images.yaml`, rollout restart.
   3. `build-chat-server` — same, path filter `chat-server/`. Editing only `k8s/chat-server.yaml` skips the job → apply by hand.
 - **Images**: frontend = node:22 build → `nginx:alpine` with `nginx.conf` (`index.html` and `manifest.webmanifest` no-cache; SPA fallback; gzip). Sidecar = golang:1.22 build → `debian:bookworm-slim` **with ffmpeg**. chat-server = `node:22-bookworm-slim` `npm ci --omit=dev`.

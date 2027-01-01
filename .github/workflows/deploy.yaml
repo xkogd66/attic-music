@@ -24,7 +24,8 @@ jobs:
           cat > public/config.json <<EOF
           {
             "server": "https://gonic.ekskog.net",
-            "username": "lucarv"
+            "username": "lucarv",
+            "version": "${GITHUB_SHA::7}"
           }
           EOF
 

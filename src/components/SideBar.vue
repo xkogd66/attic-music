@@ -31,7 +31,11 @@
 
     <!-- HEADER (server URL is the title's tooltip) -->
     <div class="px-6 pt-7 pb-2 flex-shrink-0 flex items-center justify-between gap-2">
-      <img src="/logo.png" alt="attic player" :title="config.server" class="w-7 h-7 flex-shrink-0" style="border:0" />
+      <!-- Click toggles the logo and the deployed commit SHA. -->
+      <button type="button" class="h-7 flex-shrink-0" :title="config.server" @click="showVersion = !showVersion">
+        <span v-if="showVersion" class="text-xs font-mono text-stone-600">{{ config.version || 'dev' }}</span>
+        <img v-else src="/logo.png" alt="attic player" class="w-7 h-7" style="border:0" />
+      </button>
       <button
         type="button"
         class="text-stone-600 hover:text-amber-700 transition-colors"
@@ -234,6 +238,8 @@ defineProps({ showFilters: { type: Boolean, default: false } })
 const collapsed = ref(false)
 // Library nav list folded under its header. Open by default, not persisted.
 const navOpen = ref(true)
+// Header logo swapped for the commit SHA. Not persisted.
+const showVersion = ref(false)
 
 const navItems = [
   { to: '/home',      icon: House,     label: 'Home'      },
