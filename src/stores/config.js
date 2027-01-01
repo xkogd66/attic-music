@@ -32,9 +32,8 @@ export const useConfigStore = defineStore('config', () => {
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)) } catch(e) {}
     } catch(e) {}
 
-    // No session is restored: credentials live in memory only, so a reload or a
-    // new tab always requires logging in again. Clear any entry written by an
-    // older build so a plaintext password doesn't linger on disk.
+    // The session is restored by App.vue autoLogin from 'attic-session' (browser)
+    // or the Electron store. Clear the legacy entry written by an older build.
     try { localStorage.removeItem('attic_cfg') } catch(e) {}
   }
 
@@ -51,6 +50,8 @@ export const useConfigStore = defineStore('config', () => {
     loggedIn.value = false
     // Electron only: forget the remembered login so we don't silently log back in.
     window.attic?.clearCredentials?.()
+    // Browser / PWA: forget the login saved by Login.vue.
+    localStorage.removeItem('attic-session')
   }
 
   return { server, username, password, isAdmin, loggedIn, load, saveSession, logout }

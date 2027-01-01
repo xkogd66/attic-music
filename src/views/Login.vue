@@ -69,6 +69,9 @@ async function login() {
     config.saveSession(user.adminRole)
     if (canRemember && remember.value) {
       await window.attic.saveCredentials({ server: config.server, username: config.username, password: config.password })
+    } else if (!canRemember) {
+      // Browser / PWA: stay signed in until Sign out (App.vue autoLogin reads this).
+      localStorage.setItem('attic-session', JSON.stringify({ server: config.server, username: config.username, password: config.password }))
     }
     router.push('/home')
   } catch(e) {

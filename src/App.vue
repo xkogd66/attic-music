@@ -69,7 +69,9 @@ watch(
 // Keychain-backed store. Nothing remembered, or the ping fails (offline, changed
 // password) → fall through to the login form, pre-filled.
 async function autoLogin() {
-  const creds = await window.attic?.getCredentials?.()
+  const creds = window.attic
+    ? await window.attic.getCredentials?.()
+    : JSON.parse(localStorage.getItem('attic-session') || 'null')
   if (!creds) return
   config.server   = creds.server
   config.username = creds.username
